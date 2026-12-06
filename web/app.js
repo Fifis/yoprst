@@ -4,7 +4,7 @@
 // options when the user presses a button, calls the engine, and renders the structured result as coloured spans.
 // No text ever leaves the browser.
 
-import init, { WebEngine } from './pkg/yoprst.js';
+import { wasmReady } from './shared/wasm-ready.js';
 
 // Interface messages, kept together to ease translation.
 const MESSAGES = {
@@ -23,7 +23,8 @@ let session = null;  // WebSession: the current processing run
 
 async function main() {
   try {
-    await init();  // fetches pkg/yoprst_bg.wasm relative to pkg/yoprst.js
+    // Trunk's loader, appended to the page at build time, instantiates the module; wait for its exports.
+    const { WebEngine } = await wasmReady();
     engine = new WebEngine();
   } catch (error) {
     element('status').textContent = MESSAGES.loadFailed + error;

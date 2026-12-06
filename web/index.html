@@ -4,8 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ёпрст — ёфикатор</title>
-  <link rel="stylesheet" href="style.css">
-  <script type="module" src="app.js"></script>
+  <!-- Trunk directives (see Trunk.toml): compile the crate one level up to WebAssembly, shrink it with wasm-opt -Oz,
+       and append its loader to the page; bundle the shared theme and the application stylesheet with content hashes;
+       copy the scripts and the Apache settings unchanged. -->
+  <link data-trunk rel="rust" href="../Cargo.toml" data-wasm-opt="z">
+  <link data-trunk rel="css" href="shared/triad.css">
+  <link data-trunk rel="css" href="app.css">
+  <link data-trunk rel="copy-file" href="shared/.htaccess">
+  <link data-trunk rel="copy-file" href="shared/wasm-ready.js" data-target-path="shared">
+  <link data-trunk rel="copy-file" href="app.js">
+  <script type="module" src="./app.js"></script>
 </head>
 <body>
   <main>
@@ -45,5 +53,12 @@
       </fieldset>
     </section>
   </main>
+  <!-- Product, copyright, licence, and the build stamp that tools/shared/stamp-build.sh writes after each Trunk build. -->
+  <footer class="app-footer">
+    <span lang="en-GB">Yoficator ‘Yoprst’</span> (ёфикатор «Ёпрст») ·
+    © 2013–2026 Андрей Викторович Костырка · Распространяется на условиях лицензии
+    <a href="https://interoperable-europe.ec.europa.eu/collection/eupl" rel="license">EUPL-1.2</a> ·
+    <span data-build-stamp>сборка для разработки</span>
+  </footer>
 </body>
 </html>

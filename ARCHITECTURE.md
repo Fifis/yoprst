@@ -11,9 +11,10 @@ compiled from Rust. Nothing runs on the server; no text leaves the browser.
 | `src/engine.rs` | Compiles all rules once (`RuleBook::compile_all`) and finds candidates in a text (`RuleBook::find_candidates`). |
 | `src/session.rs` | Interactive resolution: decisions per candidate, «Всегда …» grouping, undo, abort, plain-text output, annotated segments. |
 | `src/web.rs` | `wasm-bindgen` façade (`WebEngine`, `WebSession`); compiled only for `wasm32`. No linguistic logic. |
-| `web/index.html`, `web/style.css` | Layout, static interface strings, annotation colours. |
+| `web/index.html`, `web/app.css` | Layout, static interface strings, annotation colours; Trunk directives and the footer with the build stamp. |
 | `web/app.js` | Loads the module, builds rule checkboxes, wires buttons to session methods, renders segments as spans. |
-| `deploy.sh` | Tests, release build, `wasm-bindgen`, optional `wasm-opt`, assembly of `dist/`, SFTP upload with `lftp`. |
+| `web/shared/`, `tools/shared/` | Files common to the triad, copied from `reconciler/shared/` by `sync-shared.sh`: dark theme `triad.css`, `.htaccess` (MIME type, caching), `wasm-ready.js` (waits for Trunk's loader), build-stamp hook, shared release procedure. Not edited here. |
+| `Trunk.toml`, `deploy.sh` | Trunk builds `dist/` (pinned `wasm-bindgen` and `wasm-opt`, content hashes); `deploy.sh` runs the shared procedure: tests, `trunk build --release`, SFTP mirror with `lftp`. |
 
 Dependencies point strictly downwards: `web` → `session` → `engine` → `rules`. Everything except `web` is plain
 native Rust and is tested with `cargo test`.
