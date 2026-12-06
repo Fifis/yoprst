@@ -1,0 +1,57 @@
+/* Ёпрст: minimalist layout. Two panes (75 % of the viewport height), buttons in two columns, options below. */
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 0.5rem 1%;
+  font-family: system-ui, sans-serif;
+  background: #fafafa;
+  color: #222;
+}
+
+#panes {
+  display: flex;
+  justify-content: space-between;
+  height: 75vh;
+}
+
+#input-text, #output-text {
+  width: 49%;
+  height: 100%;
+  padding: 0.5rem;
+  border: 1px solid #bbb;
+  background: #fff;
+  font: 1rem/1.5 Georgia, serif;
+  overflow: auto;
+}
+
+#input-text { resize: none; }
+
+/* The output keeps line breaks and spaces exactly as in the source text. */
+#output-text { white-space: pre-wrap; overflow-wrap: break-word; }
+
+#status { margin: 0.5rem 0; min-height: 1.5em; }
+
+#button-process { width: 100%; margin-bottom: 0.5rem; font-weight: bold; }
+
+#decision-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+}
+
+button { padding: 0.4rem; font-size: 1rem; cursor: pointer; }
+button:disabled { cursor: default; }
+
+#options { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 0.75rem; }
+fieldset { border: 1px solid #ccc; }
+fieldset label { display: block; cursor: help; }
+
+/* Annotation colours, one per segment mark produced by the engine. */
+.automatic { background: #c8f0c8; }
+.chosen-yo { background: #b8dcff; }
+.chosen-ye { background: #e4e4e4; }
+.pending   { background: #fff2a8; }
+.current   { background: #ffd24d; outline: 2px solid #e09b00; }
+.skipped   { background: #fff2a8; text-decoration: underline dotted; }

@@ -1,0 +1,150 @@
+//! `wasm-bindgen` façade: exposes the engine and the session to the browser.
+//!
+//! This module contains no linguistic logic. It converts between Rust types and the simple values JavaScript
+//! understands (strings, booleans, numbers, and small record objects). The interface script `web/app.js` creates
+//! one [`WebEngine`] at start-up and one [`WebSession`] per press of the process button.
+
+use crate::engine::RuleBook;
+use crate::rules::RuleKind;
+use crate::session::{Letter, Mark, Scope, Session};
+use wasm_bindgen::prelude::*;
+
+/// Description of one rule, for building the option checkboxes.
+#[wasm_bindgen(getter_with_clone)]
+pub struct RuleInfo {
+    pub id: String,
+    pub title: String,
+    pub description: String,
+    /// "obligatory" or "ambiguous"; used as a CSS class and for grouping.
+    pub kind: String,
+    pub enabled_by_default: bool,
+}
+
+/// A stretch of output text; `mark` is used directly as a CSS class name.
+#[wasm_bindgen(getter_with_clone)]
+pub struct SegmentView {
+    pub text: String,
+    pub mark: String,
+}
+
+/// Holds the compiled rule book for the lifetime of the page.
+#[wasm_bindgen]
+pub struct WebEngine {
+    book: RuleBook,
+}
+
+#[wasm_bindgen]
+impl WebEngine {
+    /// Compiles all rules. Throws a JavaScript `Error` with a readable message if a rule is malformed.
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Result<WebEngine, JsError> {
+        let book = RuleBook::compile_all().map_err(|message| JsError::new(&message))?;
+        Ok(WebEngine { book })
+    }
+
+    pub fn rules(&self) -> Vec<RuleInfo> {
+        let mut infos = Vec::new();
+        for compiled in self.book.rules() {
+            let rule = compiled.rule;
+            let kind = match rule.kind {
+                RuleKind::ObligatoryYo => "obligatory",
+                RuleKind::Ambiguous => "ambiguous",
+            };
+            infos.push(RuleInfo {
+                id: rule.id.to_string(),
+                title: rule.title.to_string(),
+                description: rule.description.to_string(),
+                kind: kind.to_string(),
+                enabled_by_default: rule.enabled_by_default,
+            });
+        }
+        infos
+    }
+
+    /// Starts a new session on `text` with the given rules enabled.
+    pub fn process(&self, text: &str, enabled_rule_ids: Vec<String>, ask_about_ambiguous: bool) -> WebSession {
+        WebSession { session: Session::start(text, &self.book, &enabled_rule_ids, ask_about_ambiguous) }
+    }
+}
+
+/// One processing run; each method corresponds to a button or to a piece of displayed status.
+#[wasm_bindgen]
+pub struct WebSession {
+    session: Session,
+}
+
+#[wasm_bindgen]
+impl WebSession {
+    pub fn replace_with_ye(&mut self) {
+        self.session.choose(Letter::Ye, Scope::ThisOnce);
+    }
+
+    pub fn replace_with_yo(&mut self) {
+        self.session.choose(Letter::Yo, Scope::ThisOnce);
+    }
+
+    pub fn always_ye(&mut self) {
+        self.session.choose(Letter::Ye, Scope::Everywhere);
+    }
+
+    pub fn always_yo(&mut self) {
+        self.session.choose(Letter::Yo, Scope::Everywhere);
+    }
+
+    pub fn undo_last(&mut self) -> bool {
+        self.session.undo()
+    }
+
+    pub fn abort(&mut self) {
+        self.session.abort();
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.session.is_finished()
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.session.can_undo()
+    }
+
+    pub fn current_word(&self) -> Option<String> {
+        self.session.current_word().map(|word| word.to_string())
+    }
+
+    pub fn current_rule_description(&self) -> Option<String> {
+        self.session.current_rule().map(|rule| rule.description.to_string())
+    }
+
+    pub fn ambiguous_total(&self) -> usize {
+        self.session.ambiguous_total()
+    }
+
+    pub fn ambiguous_resolved(&self) -> usize {
+        self.session.ambiguous_resolved()
+    }
+
+    pub fn automatic_count(&self) -> usize {
+        self.session.automatic_count()
+    }
+
+    pub fn output_text(&self) -> String {
+        self.session.output_text()
+    }
+
+    pub fn segments(&self) -> Vec<SegmentView> {
+        let mut views = Vec::new();
+        for segment in self.session.segments() {
+            let mark = match segment.mark {
+                Mark::Plain => "plain",
+                Mark::Automatic => "automatic",
+                Mark::ChosenYo => "chosen-yo",
+                Mark::ChosenYe => "chosen-ye",
+                Mark::Pending => "pending",
+                Mark::Current => "current",
+                Mark::Skipped => "skipped",
+            };
+            views.push(SegmentView { text: segment.text, mark: mark.to_string() });
+        }
+        views
+    }
+}

@@ -1,0 +1,4 @@
+# Ensure the WebAssembly module is served with the MIME type required by WebAssembly.instantiateStreaming().
+AddType application/wasm .wasm
+AddType text/javascript .js
+AddDefaultCharset utf-8

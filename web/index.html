@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ёпрст — ёфикатор</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main>
+    <section id="panes">
+      <textarea id="input-text" spellcheck="false" aria-label="Исходный текст">Все пассажиры самолета уже заняли свои места, а над аэродромом кружили два вертолета. Все было готово к вылету.
+Командир сказал: «Все в порядке, летим!» САМОЛЕТ медленно вырулил на полосу.
+Над полем пролетел игрушечный самолетик, и все засмеялись.</textarea>
+      <div id="output-text" role="region" aria-label="Результат" aria-live="polite"></div>
+    </section>
+
+    <p id="status">Загрузка…</p>
+
+    <button id="button-process" type="button" disabled>Ёфицировать</button>
+
+    <section id="decision-buttons">
+      <button id="button-replace-ye" type="button" disabled>Заменить на Е</button>
+      <button id="button-replace-yo" type="button" disabled>Заменить на Ё</button>
+      <button id="button-always-ye" type="button" disabled>Всегда Е</button>
+      <button id="button-always-yo" type="button" disabled>Всегда Ё</button>
+      <button id="button-undo" type="button" disabled>Отменить последнюю</button>
+      <button id="button-abort" type="button" disabled>Прервать</button>
+    </section>
+
+    <section id="options">
+      <fieldset id="rule-options">
+        <legend>Правила</legend>
+        <!-- Checkboxes are generated from the rule table in app.js. -->
+      </fieldset>
+      <fieldset id="ambiguity-options">
+        <legend>Неоднозначные случаи</legend>
+        <label title="Останавливаться на каждом неоднозначном слове и ждать решения">
+          <input type="radio" name="ambiguity-mode" value="ask" checked> Спрашивать
+        </label>
+        <label title="Оставлять «е» и только подсвечивать неоднозначные слова">
+          <input type="radio" name="ambiguity-mode" value="skip"> Оставлять Е
+        </label>
+      </fieldset>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,26 @@
+[package]
+name = "yoprst"
+version = "0.1.0"
+edition = "2021"
+description = "Ёпрст: client-side selective restoration of the letter ё in Russian texts"
+publish = false
+
+[lib]
+# `cdylib` produces the WebAssembly module; `rlib` lets native tests link the engine.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+regex = "1"
+
+# The browser bindings exist only for the WebAssembly target, so native builds and tests stay lean.
+# The version is pinned exactly because the `wasm-bindgen` CLI must match the crate version byte for byte.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"
+
+[profile.release]
+opt-level = "z"     # favour a small .wasm file over raw speed
+lto = true
+codegen-units = 1
+panic = "abort"
+# Strip only debug information: `strip = true` would also remove the `target_features` section wasm-bindgen reads.
+strip = "debuginfo"
