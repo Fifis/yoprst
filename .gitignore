@@ -25,6 +25,8 @@ JOURNAL.md
 README2.md
 VGIV.md
 
-/dictionary/
+/dictionary/wiktextract-parser
+/dictionary/wiktionary-dump-parser
+/dictionary/yox*.txt
 
 /dist/

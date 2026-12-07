@@ -1,0 +1,13 @@
+# Tip: download the dictrionary from https://dumps.wikimedia.org/other/enterprise_html/runs/ manually
+# E.g. https://dumps.wikimedia.org/other/enterprise_html/runs/20240820/ruwiktionary-NS0-20240820-ENTERPRISE-HTML.json.tar.gz
+# place it into the same directory
+poetry run python ./ruwiktionary_htmldump_parser/parse_wiktionary.py --dump_folder_path ~/Music/ruwictionary-20240830 --json_file_name ruwiktionary_words.json
+
+poetry run python ./docs/get_affected_words.py  | grep "ё"
+[[семь вёрст до небес]]
+[[сберзаём]]
+
+
+poetry run python ./ruwiktionary_htmldump_parser/clean_data_for_dictionary.py --input_file ruwiktionary_words.json --output_file ruwiktionary_words_fixed.json
+
+poetry run python ./ruwiktionary_htmldump_parser/create_ereader_dictionary.py --json_file_name ruwiktionary_words_fixed.json --output_path Russian-Russian-dict --output_format Tabfile
