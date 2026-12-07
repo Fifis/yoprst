@@ -25,5 +25,9 @@
 "msg.applied": "ё put by: ",
 "msg.none-applied": "No rule put ё.",
 "msg.processed": "Processed in {milliseconds} ms. Characters: {characters}; certain replacements: {automatic}; ambiguous cases: {total}.",
-"msg.session-finished": "Session finished. Certain replacements: {automatic}. Ambiguous cases: {total}."
+"msg.session-finished": "Session finished. Certain replacements: {automatic}. Ambiguous cases: {total}.",
+"about.1": "Yoprst puts the letter ё back where a typist wrote е. Where only ё is possible (самолёт, вертолёт), the letter is replaced at once. Where both words exist (все and всё), Yoprst shows each place in turn and waits for your decision: е or ё, here or everywhere; the last decision can be undone, and processing can be stopped.",
+"about.2": "It rests on a dictionary of regular expressions built on A. A. Zaliznyak’s grammatical classification: one expression covers every inflected form of a word and of the words sharing its root with other prefixes. The dictionary grows step by step; Yoprst neither checks spelling nor corrects other errors.",
+"about.3": "Processing takes place entirely in your browser, by WebAssembly; the text is never sent anywhere. The program is free software under the EUPL-1.2 licence.",
+"about.4": "Yoprst is the last tool of the triad: before it, Reflower removes hard line breaks and SchiK corrects the typography."
 }

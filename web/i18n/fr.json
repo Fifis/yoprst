@@ -25,5 +25,9 @@
 "msg.applied": "ё placé par : ",
 "msg.none-applied": "Aucune règle n’a placé de ё.",
 "msg.processed": "Traité en {milliseconds} ms. Caractères : {characters} ; remplacements certains : {automatic} ; cas ambigus : {total}.",
-"msg.session-finished": "Session terminée. Remplacements certains : {automatic}. Cas ambigus : {total}."
+"msg.session-finished": "Session terminée. Remplacements certains : {automatic}. Cas ambigus : {total}.",
+"about.1": "Yoprst remet la lettre ё là où l’on a tapé е. Lorsque seul ё est possible (самолёт, вертолёт), le remplacement est immédiat. Lorsque les deux mots existent (все et всё), Yoprst montre chaque occurrence à tour de rôle et attend votre décision : е ou ё, ici ou partout ; la dernière décision peut être annulée, et le traitement interrompu.",
+"about.2": "Il repose sur un dictionnaire d’expressions régulières fondé sur la classification grammaticale d’A. A. Zalizniak : une seule expression couvre toutes les formes fléchies d’un mot et des mots de même racine à préfixe différent. Le dictionnaire s’enrichit progressivement ; Yoprst ne vérifie pas l’orthographe et ne corrige pas d’autres fautes.",
+"about.3": "Le traitement a lieu entièrement dans votre navigateur, grâce à WebAssembly ; le texte n’est envoyé nulle part. Le programme est un logiciel libre sous licence EUPL-1.2.",
+"about.4": "Yoprst est le dernier outil de la triade : avant lui, Reflower supprime les retours à la ligne forcés et SchiK corrige la typographie."
 }
