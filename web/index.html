@@ -1,10 +1,15 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="{{@locale}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ёпрст — ёфикатор</title>
-  <!-- Trunk directives (see Trunk.toml): compile the crate one level up to WebAssembly, shrink it with wasm-opt -Oz,
+  <title>{{title}}</title>
+  <meta name="description" content="{{description}}">
+  {{@head}}
+  <!-- This is the template of the language pages: after the build, tools/shared/localise.py (run by the build-stamp
+       hook) writes yoprst-<locale>.html from it, filling each placeholder from web/shared/i18n/ and web/i18n/, and turns
+       index.html into the neutral entry. See reconciler/UNIFY.md §5.2–5.3.
+       Trunk directives (see Trunk.toml): compile the crate one level up to WebAssembly, shrink it with wasm-opt -Oz,
        and append its loader to the page; bundle the shared theme and the application stylesheet with content hashes;
        copy the scripts, the Apache settings, and the sample text unchanged. -->
   <link data-trunk rel="rust" href="../Cargo.toml" data-wasm-opt="z">
@@ -13,98 +18,104 @@
   <link data-trunk rel="copy-file" href="shared/.htaccess">
   <link data-trunk rel="copy-file" href="shared/wasm-ready.js" data-target-path="shared">
   <link data-trunk rel="copy-file" href="shared/journal.js" data-target-path="shared">
+  <link data-trunk rel="copy-file" href="shared/i18n.js" data-target-path="shared">
   <link data-trunk rel="copy-file" href="app.js">
   <link data-trunk rel="copy-file" href="static/test.txt" data-target-path="static">
   <script type="module" src="./app.js"></script>
+  {{@messages}}
+  {{@analytics}}
 </head>
 <body>
   <header class="app-header">
-    <h1>Ёпрст <small>ёфикатор для русских текстов · всё обрабатывается в вашем браузере</small></h1>
+    <h1>{{app.name}} <small>{{tagline}} · {{tagline.browser}}</small></h1>
+    {{@locales}}
   </header>
-  <noscript><p>Для работы Ёпрста нужны JavaScript и WebAssembly.</p></noscript>
+  <noscript><p>{{noscript}}</p></noscript>
 
   <!-- The skeleton shared by the triad (shared/triad.css): two panes, Process with the decision buttons, summary,
-       options, journal. Icons are drawn inline: two overlapping rectangles for copying, a triangle for running. -->
+       options, journal. Icons are drawn inline: two overlapping rectangles for copying, a triangle for running.
+       The panes hold Russian text whatever the interface language. -->
   <main class="workspace">
     <section class="pane pane-input">
-      <div class="pane-header"><label for="input-text">Исходный текст</label>
-        <button id="button-sample" type="button" disabled title="Вставить пробный текст">Пробный текст</button></div>
-      <textarea id="input-text" class="pane-text" spellcheck="false"
-                placeholder="Вставьте текст и нажмите «Ёфицировать» (Ctrl+Enter)"></textarea>
+      <div class="pane-header"><label for="input-text">{{pane.input}}</label>
+        <button id="button-sample" type="button" disabled title="{{sample.title}}">{{sample}}</button></div>
+      <textarea id="input-text" class="pane-text" lang="ru" spellcheck="false"
+                placeholder="{{input.placeholder}}"></textarea>
       <!-- Only plain text is implemented; the other formats are announced and cannot be selected yet. -->
       <fieldset class="formats">
-        <legend>Входной формат:</legend>
-        <label><input type="radio" name="input-format" value="plain" checked> простой текст</label>
-        <label class="planned" title="Планируется"><input type="radio" name="input-format" value="markdown" disabled> Markdown</label>
-        <label class="planned" title="Планируется"><input type="radio" name="input-format" value="latex" disabled> LaTeX</label>
-        <label class="planned" title="Планируется"><input type="radio" name="input-format" value="html" disabled> HTML</label>
+        <legend>{{formats.input}}</legend>
+        <label><input type="radio" name="input-format" value="plain" checked> {{format.plain}}</label>
+        <label class="planned" title="{{planned}}"><input type="radio" name="input-format" value="markdown" disabled> Markdown</label>
+        <label class="planned" title="{{planned}}"><input type="radio" name="input-format" value="latex" disabled> LaTeX</label>
+        <label class="planned" title="{{planned}}"><input type="radio" name="input-format" value="html" disabled> HTML</label>
       </fieldset>
     </section>
     <section class="pane pane-output">
-      <div class="pane-header"><span>Результат</span>
-        <button id="button-copy" type="button" class="with-icon" disabled title="Скопировать весь результат как простой текст"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5.75" y="5.75" width="8.5" height="8.5" rx="1.5"/><path d="M10.25 4V2.75a1 1 0 0 0-1-1h-6.5a1 1 0 0 0-1 1v6.5a1 1 0 0 0 1 1H4"/></svg> Копировать</button></div>
-      <div id="output-text" class="pane-text" role="region" aria-label="Результат" tabindex="0"></div>
+      <div class="pane-header"><span>{{pane.output}}</span>
+        <button id="button-copy" type="button" class="with-icon" disabled title="{{copy.title}}"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5.75" y="5.75" width="8.5" height="8.5" rx="1.5"/><path d="M10.25 4V2.75a1 1 0 0 0-1-1h-6.5a1 1 0 0 0-1 1v6.5a1 1 0 0 0 1 1H4"/></svg> {{copy}}</button></div>
+      <div id="output-text" class="pane-text" lang="ru" role="region" aria-label="{{pane.output}}" tabindex="0"></div>
       <fieldset class="formats">
-        <legend>Выходной формат:</legend>
-        <label><input type="radio" name="output-format" value="plain" checked> простой текст</label>
-        <label class="planned" title="Планируется"><input type="radio" name="output-format" value="markdown" disabled> Markdown</label>
-        <label class="planned" title="Планируется"><input type="radio" name="output-format" value="latex" disabled> LaTeX</label>
-        <label class="planned" title="Планируется"><input type="radio" name="output-format" value="html" disabled> HTML</label>
+        <legend>{{formats.output}}</legend>
+        <label><input type="radio" name="output-format" value="plain" checked> {{format.plain}}</label>
+        <label class="planned" title="{{planned}}"><input type="radio" name="output-format" value="markdown" disabled> Markdown</label>
+        <label class="planned" title="{{planned}}"><input type="radio" name="output-format" value="latex" disabled> LaTeX</label>
+        <label class="planned" title="{{planned}}"><input type="radio" name="output-format" value="html" disabled> HTML</label>
       </fieldset>
     </section>
 
-    <!-- The output changes only on «Ёфицировать» (or Ctrl+Enter in the input) and on the decision buttons; edits and
-         option changes mark it stale. -->
+    <!-- The output changes only on Process (or Ctrl+Enter in the input) and on the decision buttons; edits and option
+         changes mark it stale. -->
     <div class="actions">
-      <button id="button-process" type="button" class="process" disabled title="Ctrl+Enter в поле исходного текста"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9.5-5.5z" fill="currentColor"/></svg> Ёфицировать</button>
+      <button id="button-process" type="button" class="process" disabled title="{{process.title}}"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9.5-5.5z" fill="currentColor"/></svg> {{msg.process}}</button>
       <div id="decision-buttons" class="action-grid">
-        <button id="button-replace-ye" type="button" disabled>Заменить на Е</button>
-        <button id="button-replace-yo" type="button" disabled>Заменить на Ё</button>
-        <button id="button-always-ye" type="button" disabled>Всегда Е</button>
-        <button id="button-always-yo" type="button" disabled>Всегда Ё</button>
-        <button id="button-undo" type="button" disabled>Отменить последнюю</button>
-        <button id="button-abort" type="button" disabled>Прервать</button>
+        <button id="button-replace-ye" type="button" disabled>{{decide.replace-ye}}</button>
+        <button id="button-replace-yo" type="button" disabled>{{decide.replace-yo}}</button>
+        <button id="button-always-ye" type="button" disabled>{{decide.always-ye}}</button>
+        <button id="button-always-yo" type="button" disabled>{{decide.always-yo}}</button>
+        <button id="button-undo" type="button" disabled>{{decide.undo}}</button>
+        <button id="button-abort" type="button" disabled>{{decide.abort}}</button>
       </div>
     </div>
 
     <!-- Summary of the session: the word being asked about, or the final counts; then the rules that put ё. -->
-    <section class="summary" aria-label="Сводка">
-      <div id="report" aria-live="polite">Сводка появится после обработки.</div>
+    <section class="summary" aria-label="{{summary.label}}">
+      <div id="report" aria-live="polite">{{msg.placeholder}}</div>
     </section>
 
-    <!-- Every option stays in view. They are read only when «Ёфицировать» is pressed. -->
+    <!-- Every option stays in view. They are read only when Process is pressed. -->
     <section id="options" class="options" aria-labelledby="options-heading">
-      <h2 id="options-heading">Параметры</h2>
+      <h2 id="options-heading">{{options}}</h2>
       <div class="options-grid">
         <fieldset id="rule-options">
-          <legend>Правила</legend>
+          <legend>{{options.rules}}</legend>
           <!-- Checkboxes are generated from the rule table in app.js. -->
         </fieldset>
         <fieldset id="ambiguity-options">
-          <legend>Неоднозначные случаи</legend>
-          <label title="Останавливаться на каждом неоднозначном слове и ждать решения">
-            <input type="radio" name="ambiguity-mode" value="ask" checked> Спрашивать
+          <legend>{{options.ambiguous}}</legend>
+          <label title="{{ambiguity.ask.title}}">
+            <input type="radio" name="ambiguity-mode" value="ask" checked> {{ambiguity.ask}}
           </label>
-          <label title="Оставлять «е» и только подсвечивать неоднозначные слова">
-            <input type="radio" name="ambiguity-mode" value="skip"> Оставлять Е
+          <label title="{{ambiguity.skip.title}}">
+            <input type="radio" name="ambiguity-mode" value="skip"> {{ambiguity.skip}}
           </label>
         </fieldset>
       </div>
     </section>
 
     <section class="console" aria-labelledby="log-heading">
-      <h2 id="log-heading">Журнал</h2>
-      <pre id="log">Загрузка модуля WebAssembly…
+      <h2 id="log-heading">{{console}}</h2>
+      <pre id="log">{{console.loading}}
 </pre>
     </section>
   </main>
 
-  <!-- Product, copyright, licence, and the build stamp that tools/shared/stamp-build.sh writes after each Trunk build. -->
+  <!-- Product, copyright, licence, and the build stamp that tools/shared/stamp-build.sh writes after each Trunk build.
+       The product's two names stay in their own languages on every page. -->
   <footer class="app-footer">
-    <span lang="en-GB">Yoficator ‘Yoprst’</span> (ёфикатор «Ёпрст») ·
-    © 2013–2026 Андрей Викторович Костырка · Распространяется на условиях лицензии
+    <span lang="en-GB">Yoficator ‘Yoprst’</span> <span lang="ru">(ёфикатор «Ёпрст»)</span> ·
+    © 2013–2026 {{footer.author}} · {{footer.licence}}
     <a href="https://interoperable-europe.ec.europa.eu/collection/eupl" rel="license">EUPL-1.2</a> ·
-    <span data-build-stamp>сборка для разработки</span>
+    <span data-build-stamp>{{footer.build}}</span>
   </footer>
 </body>
 </html>

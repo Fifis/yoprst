@@ -37,3 +37,9 @@ and their timings; never the text itself.
 
 **Stale output** — an output dimmed because the input or an option has changed since «Ёфицировать»; nothing is
 recomputed until the button is pressed again.
+
+**Language page** — `yoprst-<locale>.html`, the whole tool with its interface in one locale (ru, uk, en, fr), generated
+at build time from `web/index.html` and the catalogues in `web/i18n/`. The text processed is Russian in every one.
+
+**Neutral entry** — the `index.html` at the bare address: one paragraph and one link per language; the server sends
+visitors on to a language page by their earlier choice or their browser's language.

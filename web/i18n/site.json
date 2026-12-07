@@ -1,0 +1,6 @@
+{
+"slug": "yoprst",
+"base": "https://kostyrka.lu/tools/yoprst/",
+"locales": ["ru", "uk", "en", "fr"],
+"default": "ru"
+}

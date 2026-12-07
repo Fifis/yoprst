@@ -5,35 +5,16 @@
 // the summary under the buttons, and the journal at the foot of the page. No text ever leaves the browser, and the
 // journal records counts and timings, never the text itself.
 
+import { connectLocaleLinks, t } from './shared/i18n.js';
 import { createJournal } from './shared/journal.js';
 import { wasmReady } from './shared/wasm-ready.js';
 
-// Interface messages, kept together to ease translation.
-const MESSAGES = {
-  placeholder: 'Сводка появится после обработки.',
-  loaded: (milliseconds, rules) =>
-    `Модуль WebAssembly загружен и правила скомпилированы (${rules}) за ${milliseconds} мс от открытия страницы.`,
-  loadFailed: 'Не удалось загрузить модуль WebAssembly: ',
-  question: (resolved, total, word, description) =>
-    `Неоднозначный случай ${resolved + 1} из ${total}: «${word}». ${description}`,
-  finished: (automatic, total) =>
-    `Готово. Обязательных замен: ${automatic}. Неоднозначных случаев: ${total}.`,
-  applied: 'Поставили ё: ',
-  noneApplied: 'Ни одно правило не поставило ё.',
-  processed: (characters, automatic, total, milliseconds) =>
-    `Ёфицировано за ${milliseconds} мс: символов ${characters}, обязательных замен ${automatic}, ` +
-    `неоднозначных случаев ${total}.`,
-  sessionFinished: (automatic, total) =>
-    `Сеанс завершён. Обязательных замен: ${automatic}. Неоднозначных случаев: ${total}.`,
-  stale: 'Исходный текст или параметры изменились: результат устарел, нажмите «Ёфицировать».',
-  sampleLoaded: (characters) => `Вставлен пробный текст (${characters} символов).`,
-  sampleFailed: 'Не удалось загрузить пробный текст.',
-  copied: 'Результат скопирован в буфер обмена как простой текст.',
-  copyFailed: 'Буфер обмена недоступен: страница должна открываться по HTTPS или с localhost.',
-};
-
+// Messages come from the page's own catalogue (web/i18n/<locale>.json, keys msg.*, embedded at build time); the
+// rule titles and descriptions are the engine's and stay Russian in every interface language.
 const element = (id) => document.getElementById(id);
 const log = createJournal(element('log'));
+// A text carried over from another language page is restored before anything else happens.
+connectLocaleLinks(element('input-text'));
 
 let engine = null;              // WebEngine: compiled rules, created once
 let session = null;             // WebSession: the current processing run
@@ -46,16 +27,16 @@ async function main() {
     const { WebEngine } = await wasmReady();
     engine = new WebEngine();
   } catch (error) {
-    log(MESSAGES.loadFailed + error);
+    log(t('load-failed', { error }));
     return;
   }
 
   buildRuleOptions();
   wireButtons();
-  element('report').textContent = MESSAGES.placeholder;
+  element('report').textContent = t('placeholder');
   element('button-process').disabled = false;
   element('button-sample').disabled = false;
-  log(MESSAGES.loaded(performance.now().toFixed(0), ruleDescriptions.size));
+  log(t('loaded', { milliseconds: Math.round(performance.now()), rules: ruleDescriptions.size }));
 }
 
 // One checkbox per rule; the rule description is shown on hover.
@@ -107,9 +88,9 @@ function wireButtons() {
     if (!session) return;
     try {
       await navigator.clipboard.writeText(session.output_text());
-      log(MESSAGES.copied);
+      log(t('copied'));
     } catch {
-      log(MESSAGES.copyFailed);
+      log(t('copy-failed'));
     }
   });
 
@@ -131,10 +112,10 @@ function wireButtons() {
       const response = await fetch('./static/test.txt');
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       element('input-text').value = await response.text();
-      log(MESSAGES.sampleLoaded(Array.from(element('input-text').value).length));
+      log(t('sample-loaded', { count: Array.from(element('input-text').value).length }));
       element('input-text').dispatchEvent(new Event('input', { bubbles: true }));
     } catch {
-      log(MESSAGES.sampleFailed);
+      log(t('sample-failed'));
     }
   });
 }
@@ -143,7 +124,7 @@ function markStale() {
   const output = element('output-text');
   if (!session || output.classList.contains('stale')) return;
   output.classList.add('stale');
-  log(MESSAGES.stale);
+  log(t('stale', { process: t('process') }));
 }
 
 // Options are read only here, when the user explicitly starts processing.
@@ -156,11 +137,13 @@ function startProcessing() {
   const text = element('input-text').value;
   const started = performance.now();
   session = engine.process(text, enabledRuleIds, askAboutAmbiguous);
-  const milliseconds = (performance.now() - started).toFixed(1);
+  // A number, not a string, so that t() writes the decimal separator of the page's locale.
+  const milliseconds = Number((performance.now() - started).toFixed(1));
   finishLogged = false;
   element('output-text').classList.remove('stale');
   element('button-copy').disabled = false;
-  log(MESSAGES.processed(Array.from(text).length, session.automatic_count(), session.ambiguous_total(), milliseconds));
+  log(t('processed', { characters: Array.from(text).length, automatic: session.automatic_count(),
+                      total: session.ambiguous_total(), milliseconds }));
   render();
 }
 
@@ -192,7 +175,7 @@ function render() {
 
   renderSummary(finished);
   if (finished && !finishLogged && session.ambiguous_total() > 0) {
-    log(MESSAGES.sessionFinished(session.automatic_count(), session.ambiguous_total()));
+    log(t('session-finished', { automatic: session.automatic_count(), total: session.ambiguous_total() }));
   }
   finishLogged = finished;
 }
@@ -202,16 +185,16 @@ function render() {
 function renderSummary(finished) {
   const state = document.createElement('p');
   state.textContent = finished
-    ? MESSAGES.finished(session.automatic_count(), session.ambiguous_total())
-    : MESSAGES.question(session.ambiguous_resolved(), session.ambiguous_total(), session.current_word(),
-                        session.current_rule_description());
+    ? t('finished', { automatic: session.automatic_count(), total: session.ambiguous_total() })
+    : t('question', { number: session.ambiguous_resolved() + 1, total: session.ambiguous_total(),
+                      word: session.current_word(), description: session.current_rule_description() });
 
   const applied = document.createElement('p');
   const tallies = session.applied_by_rule();
   if (tallies.length === 0) {
-    applied.textContent = MESSAGES.noneApplied;
+    applied.textContent = t('none-applied');
   } else {
-    applied.append(MESSAGES.applied);
+    applied.append(t('applied'));
     tallies.forEach((tally, index) => {
       if (index > 0) applied.append('; ');
       const name = document.createElement('span');
