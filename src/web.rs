@@ -27,6 +27,14 @@ pub struct SegmentView {
     pub mark: String,
 }
 
+/// How many ё one rule has put into the output, for the summary under the buttons.
+#[wasm_bindgen(getter_with_clone)]
+pub struct RuleTally {
+    pub id: String,
+    pub title: String,
+    pub count: usize,
+}
+
 /// Holds the compiled rule book for the lifetime of the page.
 #[wasm_bindgen]
 pub struct WebEngine {
@@ -129,6 +137,15 @@ impl WebSession {
 
     pub fn output_text(&self) -> String {
         self.session.output_text()
+    }
+
+    /// The rules that have put ё into the output so far, in the order of the rule table.
+    pub fn applied_by_rule(&self) -> Vec<RuleTally> {
+        let mut tallies = Vec::new();
+        for (rule, count) in self.session.applied_by_rule() {
+            tallies.push(RuleTally { id: rule.id.to_string(), title: rule.title.to_string(), count });
+        }
+        tallies
     }
 
     pub fn segments(&self) -> Vec<SegmentView> {

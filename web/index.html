@@ -6,53 +6,99 @@
   <title>Ёпрст — ёфикатор</title>
   <!-- Trunk directives (see Trunk.toml): compile the crate one level up to WebAssembly, shrink it with wasm-opt -Oz,
        and append its loader to the page; bundle the shared theme and the application stylesheet with content hashes;
-       copy the scripts and the Apache settings unchanged. -->
+       copy the scripts, the Apache settings, and the sample text unchanged. -->
   <link data-trunk rel="rust" href="../Cargo.toml" data-wasm-opt="z">
   <link data-trunk rel="css" href="shared/triad.css">
   <link data-trunk rel="css" href="app.css">
   <link data-trunk rel="copy-file" href="shared/.htaccess">
   <link data-trunk rel="copy-file" href="shared/wasm-ready.js" data-target-path="shared">
+  <link data-trunk rel="copy-file" href="shared/journal.js" data-target-path="shared">
   <link data-trunk rel="copy-file" href="app.js">
+  <link data-trunk rel="copy-file" href="static/test.txt" data-target-path="static">
   <script type="module" src="./app.js"></script>
 </head>
 <body>
-  <main>
-    <section id="panes">
-      <textarea id="input-text" spellcheck="false" aria-label="Исходный текст">Все пассажиры самолета уже заняли свои места, а над аэродромом кружили два вертолета. Все было готово к вылету.
-Командир сказал: «Все в порядке, летим!» САМОЛЕТ медленно вырулил на полосу.
-Над полем пролетел игрушечный самолетик, и все засмеялись.</textarea>
-      <div id="output-text" role="region" aria-label="Результат" aria-live="polite"></div>
+  <header class="app-header">
+    <h1>Ёпрст <small>ёфикатор для русских текстов · всё обрабатывается в вашем браузере</small></h1>
+  </header>
+  <noscript><p>Для работы Ёпрста нужны JavaScript и WebAssembly.</p></noscript>
+
+  <!-- The skeleton shared by the triad (shared/triad.css): two panes, Process with the decision buttons, summary,
+       options, journal. Icons are drawn inline: two overlapping rectangles for copying, a triangle for running. -->
+  <main class="workspace">
+    <section class="pane pane-input">
+      <div class="pane-header"><label for="input-text">Исходный текст</label>
+        <button id="button-sample" type="button" disabled title="Вставить пробный текст">Пробный текст</button></div>
+      <textarea id="input-text" class="pane-text" spellcheck="false"
+                placeholder="Вставьте текст и нажмите «Ёфицировать» (Ctrl+Enter)"></textarea>
+      <!-- Only plain text is implemented; the other formats are announced and cannot be selected yet. -->
+      <fieldset class="formats">
+        <legend>Входной формат:</legend>
+        <label><input type="radio" name="input-format" value="plain" checked> простой текст</label>
+        <label class="planned" title="Планируется"><input type="radio" name="input-format" value="markdown" disabled> Markdown</label>
+        <label class="planned" title="Планируется"><input type="radio" name="input-format" value="latex" disabled> LaTeX</label>
+        <label class="planned" title="Планируется"><input type="radio" name="input-format" value="html" disabled> HTML</label>
+      </fieldset>
+    </section>
+    <section class="pane pane-output">
+      <div class="pane-header"><span>Результат</span>
+        <button id="button-copy" type="button" class="with-icon" disabled title="Скопировать весь результат как простой текст"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5.75" y="5.75" width="8.5" height="8.5" rx="1.5"/><path d="M10.25 4V2.75a1 1 0 0 0-1-1h-6.5a1 1 0 0 0-1 1v6.5a1 1 0 0 0 1 1H4"/></svg> Копировать</button></div>
+      <div id="output-text" class="pane-text" role="region" aria-label="Результат" tabindex="0"></div>
+      <fieldset class="formats">
+        <legend>Выходной формат:</legend>
+        <label><input type="radio" name="output-format" value="plain" checked> простой текст</label>
+        <label class="planned" title="Планируется"><input type="radio" name="output-format" value="markdown" disabled> Markdown</label>
+        <label class="planned" title="Планируется"><input type="radio" name="output-format" value="latex" disabled> LaTeX</label>
+        <label class="planned" title="Планируется"><input type="radio" name="output-format" value="html" disabled> HTML</label>
+      </fieldset>
     </section>
 
-    <p id="status">Загрузка…</p>
+    <!-- The output changes only on «Ёфицировать» (or Ctrl+Enter in the input) and on the decision buttons; edits and
+         option changes mark it stale. -->
+    <div class="actions">
+      <button id="button-process" type="button" class="process" disabled title="Ctrl+Enter в поле исходного текста"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9.5-5.5z" fill="currentColor"/></svg> Ёфицировать</button>
+      <div id="decision-buttons" class="action-grid">
+        <button id="button-replace-ye" type="button" disabled>Заменить на Е</button>
+        <button id="button-replace-yo" type="button" disabled>Заменить на Ё</button>
+        <button id="button-always-ye" type="button" disabled>Всегда Е</button>
+        <button id="button-always-yo" type="button" disabled>Всегда Ё</button>
+        <button id="button-undo" type="button" disabled>Отменить последнюю</button>
+        <button id="button-abort" type="button" disabled>Прервать</button>
+      </div>
+    </div>
 
-    <button id="button-process" type="button" disabled>Ёфицировать</button>
-
-    <section id="decision-buttons">
-      <button id="button-replace-ye" type="button" disabled>Заменить на Е</button>
-      <button id="button-replace-yo" type="button" disabled>Заменить на Ё</button>
-      <button id="button-always-ye" type="button" disabled>Всегда Е</button>
-      <button id="button-always-yo" type="button" disabled>Всегда Ё</button>
-      <button id="button-undo" type="button" disabled>Отменить последнюю</button>
-      <button id="button-abort" type="button" disabled>Прервать</button>
+    <!-- Summary of the session: the word being asked about, or the final counts; then the rules that put ё. -->
+    <section class="summary" aria-label="Сводка">
+      <div id="report" aria-live="polite">Сводка появится после обработки.</div>
     </section>
 
-    <section id="options">
-      <fieldset id="rule-options">
-        <legend>Правила</legend>
-        <!-- Checkboxes are generated from the rule table in app.js. -->
-      </fieldset>
-      <fieldset id="ambiguity-options">
-        <legend>Неоднозначные случаи</legend>
-        <label title="Останавливаться на каждом неоднозначном слове и ждать решения">
-          <input type="radio" name="ambiguity-mode" value="ask" checked> Спрашивать
-        </label>
-        <label title="Оставлять «е» и только подсвечивать неоднозначные слова">
-          <input type="radio" name="ambiguity-mode" value="skip"> Оставлять Е
-        </label>
-      </fieldset>
+    <!-- Every option stays in view. They are read only when «Ёфицировать» is pressed. -->
+    <section id="options" class="options" aria-labelledby="options-heading">
+      <h2 id="options-heading">Параметры</h2>
+      <div class="options-grid">
+        <fieldset id="rule-options">
+          <legend>Правила</legend>
+          <!-- Checkboxes are generated from the rule table in app.js. -->
+        </fieldset>
+        <fieldset id="ambiguity-options">
+          <legend>Неоднозначные случаи</legend>
+          <label title="Останавливаться на каждом неоднозначном слове и ждать решения">
+            <input type="radio" name="ambiguity-mode" value="ask" checked> Спрашивать
+          </label>
+          <label title="Оставлять «е» и только подсвечивать неоднозначные слова">
+            <input type="radio" name="ambiguity-mode" value="skip"> Оставлять Е
+          </label>
+        </fieldset>
+      </div>
+    </section>
+
+    <section class="console" aria-labelledby="log-heading">
+      <h2 id="log-heading">Журнал</h2>
+      <pre id="log">Загрузка модуля WebAssembly…
+</pre>
     </section>
   </main>
+
   <!-- Product, copyright, licence, and the build stamp that tools/shared/stamp-build.sh writes after each Trunk build. -->
   <footer class="app-footer">
     <span lang="en-GB">Yoficator ‘Yoprst’</span> (ёфикатор «Ёпрст») ·

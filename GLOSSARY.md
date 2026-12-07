@@ -28,3 +28,12 @@ and a hover description. Can be enabled or disabled in the interface.
 
 **Ambiguity mode** — interface option: «Спрашивать» (ask about each ambiguous case) or «Оставлять Е» (leave е and
 only highlight).
+
+**Summary** (сводка) — the block under the buttons: the current question, or the final counts, and the rules that have
+put ё so far with their counts (`Session::applied_by_rule`).
+
+**Journal** (журнал) — the timestamped log at the foot of the page (shared `journal.js`): loading, processing, copying,
+and their timings; never the text itself.
+
+**Stale output** — an output dimmed because the input or an option has changed since «Ёфицировать»; nothing is
+recomputed until the button is pressed again.

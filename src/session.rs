@@ -128,6 +128,25 @@ impl Session {
         self.decisions.iter().filter(|&&d| d == Decision::Automatic).count()
     }
 
+    /// How many ё each rule has put into the output so far (obligatory replacements and ambiguous words resolved as
+    /// ё), in the order of the rule table; rules that put none are omitted. This only reads the decisions: the
+    /// summary of the interface reports it, and it changes nothing in the output.
+    pub fn applied_by_rule(&self) -> Vec<(&'static Rule, usize)> {
+        let mut counts = vec![0usize; RULES.len()];
+        for (candidate, decision) in self.candidates.iter().zip(&self.decisions) {
+            if matches!(decision, Decision::Automatic | Decision::ChosenYo) {
+                counts[candidate.rule_index] += 1;
+            }
+        }
+        let mut applied = Vec::new();
+        for (rule, count) in RULES.iter().zip(counts) {
+            if count > 0 {
+                applied.push((rule, count));
+            }
+        }
+        applied
+    }
+
     // ----- User actions -----
 
     /// Applies the user's choice to the current candidate and, with [`Scope::Everywhere`], to every other pending
@@ -292,6 +311,36 @@ mod tests {
             assert_eq!(session.output_text(), *expected_output, "case {index}");
             assert_eq!(session.is_finished(), *expected_finished, "case {index}");
         }
+    }
+
+    #[test]
+    fn applied_counts_follow_the_decisions_without_changing_the_output() {
+        // (actions on SAMPLE as letters: y = ё once, e = е once, a = abort; expected counts per rule ID)
+        let cases: &[(&str, &[(&str, usize)])] = &[
+            ("", &[("samolyot", 1)]),
+            ("eyy", &[("samolyot", 1), ("vsyo", 2)]),
+            ("eee", &[("samolyot", 1)]),
+            ("ya", &[("samolyot", 1), ("vsyo", 1)]),
+        ];
+        for (actions, expected) in cases {
+            let mut session = start(SAMPLE, true);
+            for action in actions.chars() {
+                match action {
+                    'y' => session.choose(Letter::Yo, Scope::ThisOnce),
+                    'e' => session.choose(Letter::Ye, Scope::ThisOnce),
+                    _ => session.abort(),
+                }
+            }
+            let before = session.output_text();
+            let counts: Vec<(&str, usize)> =
+                session.applied_by_rule().iter().map(|(rule, count)| (rule.id, *count)).collect();
+            assert_eq!(counts, *expected, "actions {actions:?}");
+            assert_eq!(session.output_text(), before, "counting changed the output");
+        }
+        // Words left as е without a decision are not counted.
+        let skipped = start("все самолеты", false);
+        let counts: Vec<(&str, usize)> = skipped.applied_by_rule().iter().map(|(rule, n)| (rule.id, *n)).collect();
+        assert_eq!(counts, [("samolyot", 1)]);
     }
 
     #[test]

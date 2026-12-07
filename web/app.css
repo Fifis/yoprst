@@ -1,6 +1,6 @@
-/* Ёпрст: application layout, the golden accent, and the annotation colours. The colours, fonts, and form controls
-   come from shared/triad.css, which the page loads first. Two panes (each half the window high), buttons in two
-   columns, options below. */
+/* Ёпрст: the golden accent and the annotation colours. The colours, fonts, form controls, and the page skeleton
+   (panes, Process with the decision buttons beneath it, summary, options, journal) come from shared/triad.css, which
+   the page loads first. */
 
 :root {
   --accent: #d4a017;        /* gold: 7.8 : 1 against --bg, for borders and focus rings */
@@ -8,53 +8,8 @@
   --on-accent: #0b0f14;     /* 8.1 : 1 on --accent */
 }
 
-body {
-  padding: 0.5rem 1%;
-}
-
-#panes {
-  display: flex;
-  justify-content: space-between;
-  height: var(--pane-height);  /* half the window, shared by the triad; both panes fill it */
-}
-
-#input-text, #output-text {
-  width: 49%;
-  height: 100%;
-  padding: 0.5rem;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--surface);
-  font: 1rem/1.5 var(--font-pane);
-  overflow: auto;
-}
-
-#input-text { resize: none; }
-
-/* The output keeps line breaks and spaces exactly as in the source text. */
-#output-text { white-space: pre-wrap; overflow-wrap: break-word; }
-
-#status { margin: 0.5rem 0; min-height: 1.5em; }
-
-#button-process {
-  width: 100%;
-  margin-bottom: 0.5rem;
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: bold;
-}
-
-#decision-buttons {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.4rem;
-}
-
-button { padding: 0.4rem; font-size: 1rem; }
-
-#options { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 0.75rem; }
-fieldset label { display: block; cursor: help; }
+/* Option labels carry the rule description as a tooltip. */
+.options-grid label { cursor: help; }
 
 /* Annotation colours, one per segment mark produced by the engine. Translucent tints keep the light text of the dark
    theme legible; each mark keeps the hue it had in the light design. */
