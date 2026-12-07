@@ -41,5 +41,6 @@ recomputed until the button is pressed again.
 **Language page** — `yoprst-<locale>.html`, the whole tool with its interface in one locale (ru, uk, en, fr), generated
 at build time from `web/index.html` and the catalogues in `web/i18n/`. The text processed is Russian in every one.
 
-**Neutral entry** — the `index.html` at the bare address: one paragraph and one link per language; the server sends
+**International page** — the `index.html` at the bare address (locale code `int`): the whole tool with a British
+English interface, for visitors whose language has no page of its own; every rule is kept. The server sends other
 visitors on to a language page by their earlier choice or their browser's language.

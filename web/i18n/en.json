@@ -2,7 +2,6 @@
 "app.name": "Yoprst",
 "title": "Yoprst — restore the letter ё in Russian texts online",
 "description": "Restores the letter ё in Russian texts: certain replacements are made at once, and ambiguous cases such as все/всё are put to you. Runs in your browser.",
-"entry": "Yoprst restores the letter ё in Russian texts: certain cases at once, ambiguous ones with your consent.",
 "tagline": "restores the letter ё in Russian texts",
 "noscript": "Yoprst needs JavaScript and WebAssembly.",
 "input.placeholder": "Paste a text and press ‘Restore ё’ (Ctrl+Enter)",

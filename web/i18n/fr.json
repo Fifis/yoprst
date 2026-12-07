@@ -2,7 +2,6 @@
 "app.name": "Yoprst",
 "title": "Yoprst — rétablir la lettre ё dans les textes russes",
 "description": "Rétablit la lettre ё dans les textes russes : remplacements certains d’office, cas ambigus comme все/всё soumis à votre choix. Dans le navigateur.",
-"entry": "Yoprst rétablit la lettre ё dans les textes russes : d’office quand elle est certaine, avec votre accord quand elle est ambiguë.",
 "tagline": "rétablit la lettre ё dans les textes russes",
 "noscript": "Yoprst a besoin de JavaScript et de WebAssembly.",
 "input.placeholder": "Collez un texte et appuyez sur « Rétablir les ё » (Ctrl+Entrée)",

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{@locale}}">
+<html lang="{{@lang}}" data-locale="{{@locale}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,7 +8,7 @@
   {{@head}}
   <!-- This is the template of the language pages: after the build, tools/shared/localise.py (run by the build-stamp
        hook) writes yoprst-<locale>.html from it, filling each placeholder from web/shared/i18n/ and web/i18n/, and turns
-       index.html into the neutral entry. See reconciler/UNIFY.md §5.2–5.3.
+       index.html into the International page. See reconciler/UNIFY.md §5.2–5.3.
        Trunk directives (see Trunk.toml): compile the crate one level up to WebAssembly, shrink it with wasm-opt -Oz,
        and append its loader to the page; bundle the shared theme and the application stylesheet with content hashes;
        copy the scripts, the Apache settings, and the sample text unchanged. -->
