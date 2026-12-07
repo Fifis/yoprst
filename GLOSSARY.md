@@ -11,6 +11,10 @@ and a hover description. Can be enabled or disabled in the interface.
 
 **Candidate** — a match of an enabled rule in the text: the matched word plus the position of its target letter.
 
+**Protected span** — a stretch of the text that keeps its letters whatever the rules say (`markup::protected_spans`):
+in Markdown, code, addresses, reference labels, and HTML tags. A rule match inside one, or across its edge, is
+discarded. Plain text has none.
+
 **Obligatory ё** — rule kind `ObligatoryYo`: the ё spelling is the only correct one; applied without asking.
 
 **Ambiguous case** — rule kind `Ambiguous`: both е and ё produce real words (все/всё); the user decides.

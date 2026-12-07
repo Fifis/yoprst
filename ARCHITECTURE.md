@@ -8,7 +8,8 @@ compiled from Rust. Nothing runs on the server; no text leaves the browser.
 | File | Responsibility |
 |---|---|
 | `src/rules.rs` | Linguistic data: the ordered rule table (`RULES`), each rule with id, title, hover description, kind, default state, and pattern. |
-| `src/engine.rs` | Compiles all rules once (`RuleBook::compile_all`) and finds candidates in a text (`RuleBook::find_candidates`). |
+| `src/markup.rs` | The page's `Format` (plain text or Markdown) and `protected_spans`: in Markdown, front matter, fenced and indented code, code spans, link destinations, autolinks and bare addresses, reference and footnote labels, and HTML tags. |
+| `src/engine.rs` | Compiles all rules once (`RuleBook::compile_all`) and finds candidates in a text (`RuleBook::find_candidates`), outside the protected spans, which count as claimed from the start. |
 | `src/session.rs` | Interactive resolution: decisions per candidate, «Всегда …» grouping, undo, abort, plain-text output, annotated segments. |
 | `src/web.rs` | `wasm-bindgen` façade (`WebEngine`, `WebSession`); compiled only for `wasm32`. No linguistic logic. |
 | `web/index.html`, `web/app.css` | Template of the language pages: layout with `{{key}}` placeholders, annotation colours; Trunk directives and the footer with the build stamp. |
@@ -17,7 +18,7 @@ compiled from Rust. Nothing runs on the server; no text leaves the browser.
 | `web/shared/`, `tools/shared/` | Files common to the triad, copied from `reconciler/shared/` by `sync-shared.sh`: dark theme `triad.css`, `.htaccess` (MIME type, caching, language redirect of the bare address), `wasm-ready.js` (waits for Trunk's loader), `i18n.js` (messages, language links), shared catalogues `i18n/`, build-stamp hook with the page generator `localise.py` (Google Analytics in release builds), shared release procedure. Not edited here. |
 | `Trunk.toml`, `deploy.sh` | Trunk builds `dist/` (pinned `wasm-bindgen` and `wasm-opt`, content hashes); `deploy.sh` runs the shared procedure: tests, `trunk build --release`, SFTP mirror with `lftp`. |
 
-Dependencies point strictly downwards: `web` → `session` → `engine` → `rules`. Everything except `web` is plain
+Dependencies point strictly downwards: `web` → `session` → `engine` → `rules`, with `session` also using `markup`. Everything except `web` is plain
 native Rust and is tested with `cargo test`.
 
 ## Rule format
@@ -33,9 +34,11 @@ names are not yet represented.
 
 1. Page load: `app.js` waits for the module (`wasmReady()`), then calls `new WebEngine()`, which compiles all rules.
    Rule checkboxes are generated from `engine.rules()`; the journal records the loading time.
-2. «Ёфицировать» or Ctrl+Enter in the input: `app.js` reads the input text, the checked rule ids, and the ambiguity mode, and calls
-   `engine.process(...)`, which returns a `WebSession`.
-3. `Session::start` obtains sorted, non-overlapping `Candidate`s from the engine, marks obligatory ones `Automatic`
+2. «Ёфицировать» or Ctrl+Enter in the input: `app.js` reads the input text, the checked rule ids, the ambiguity mode, and
+   the format, and calls `engine.process(...)`, which returns a `WebSession`. The input and output format radios move
+   together, since ё restoration converts nothing between formats.
+3. `Session::start` asks `markup::protected_spans` what the format protects, then obtains sorted, non-overlapping
+   `Candidate`s from the engine outside those spans, marks obligatory ones `Automatic`
    and ambiguous ones `Pending` (or `Skipped` if asking is disabled).
 4. Each decision button calls one session method; every action is recorded for «Отменить последнюю».
 5. After every action `app.js` calls `session.segments()` and redraws the output pane; each segment's mark is used as

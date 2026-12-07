@@ -5,6 +5,7 @@
 //! one [`WebEngine`] at start-up and one [`WebSession`] per press of the process button.
 
 use crate::engine::RuleBook;
+use crate::markup::Format;
 use crate::rules::RuleKind;
 use crate::session::{Letter, Mark, Scope, Session};
 use wasm_bindgen::prelude::*;
@@ -69,9 +70,13 @@ impl WebEngine {
         infos
     }
 
-    /// Starts a new session on `text` with the given rules enabled.
-    pub fn process(&self, text: &str, enabled_rule_ids: Vec<String>, ask_about_ambiguous: bool) -> WebSession {
-        WebSession { session: Session::start(text, &self.book, &enabled_rule_ids, ask_about_ambiguous) }
+    /// Starts a new session on `text` with the given rules enabled; `format` is the page's format choice
+    /// ("plain" or "markdown").
+    pub fn process(
+        &self, text: &str, enabled_rule_ids: Vec<String>, ask_about_ambiguous: bool, format: &str,
+    ) -> WebSession {
+        let format = Format::from_name(format);
+        WebSession { session: Session::start(text, &self.book, &enabled_rule_ids, ask_about_ambiguous, format) }
     }
 }
 

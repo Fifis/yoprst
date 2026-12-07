@@ -106,6 +106,15 @@ function wireButtons() {
   element('input-text').addEventListener('input', markStale);
   element('options').addEventListener('change', markStale);
 
+  // Ё restoration converts nothing between formats, so choosing a format on either side chooses it on both.
+  const formatChoices = document.querySelectorAll('input[name="input-format"], input[name="output-format"]');
+  for (const choice of formatChoices) {
+    choice.addEventListener('change', () => {
+      for (const other of formatChoices) other.checked = other.value === choice.value;
+      markStale();
+    });
+  }
+
   // The sample replaces the input and is announced as an ordinary edit, so that an earlier result is marked stale.
   element('button-sample').addEventListener('click', async () => {
     try {
@@ -132,11 +141,13 @@ function startProcessing() {
   const enabledRuleIds = [...element('rule-options').querySelectorAll('input[type=checkbox]:checked')]
     .map((checkbox) => checkbox.value);
   const askAboutAmbiguous = document.querySelector('input[name=ambiguity-mode]:checked').value === 'ask';
+  // In Markdown, code, addresses, reference labels, and tags keep their letters (src/markup.rs).
+  const format = document.querySelector('input[name="input-format"]:checked').value;
 
   if (session) session.free();  // release the previous run's memory in the WebAssembly heap
   const text = element('input-text').value;
   const started = performance.now();
-  session = engine.process(text, enabledRuleIds, askAboutAmbiguous);
+  session = engine.process(text, enabledRuleIds, askAboutAmbiguous, format);
   // A number, not a string, so that t() writes the decimal separator of the page's locale.
   const milliseconds = Number((performance.now() - started).toFixed(1));
   finishLogged = false;

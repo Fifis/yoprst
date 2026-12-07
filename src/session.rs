@@ -9,6 +9,7 @@
 //! either as plain text ([`Session::output_text`]) or as annotated segments for highlighting ([`Session::segments`]).
 
 use crate::engine::{yo_for, Candidate, RuleBook};
+use crate::markup::{protected_spans, Format};
 use crate::rules::{Rule, RuleKind, RULES};
 
 /// The state of one candidate.
@@ -70,9 +71,13 @@ pub struct Session {
 
 impl Session {
     /// Finds the candidates in `text` and applies the obligatory ones.
-    /// If `ask_about_ambiguous` is false, ambiguous candidates are left as е and only highlighted.
-    pub fn start(text: &str, book: &RuleBook, enabled_rule_ids: &[String], ask_about_ambiguous: bool) -> Session {
-        let candidates = book.find_candidates(text, enabled_rule_ids);
+    /// If `ask_about_ambiguous` is false, ambiguous candidates are left as е and only highlighted. The `format`
+    /// decides which markup is left untouched ([`crate::markup::protected_spans`]).
+    pub fn start(
+        text: &str, book: &RuleBook, enabled_rule_ids: &[String], ask_about_ambiguous: bool, format: Format,
+    ) -> Session {
+        let protected = protected_spans(text, format);
+        let candidates = book.find_candidates(text, enabled_rule_ids, &protected);
         let mut decisions = Vec::with_capacity(candidates.len());
         for candidate in &candidates {
             let decision = match candidate.kind {
@@ -267,7 +272,22 @@ mod tests {
     fn start(text: &str, ask: bool) -> Session {
         let book = RuleBook::compile_all().unwrap();
         let ids: Vec<String> = RULES.iter().map(|rule| rule.id.to_string()).collect();
-        Session::start(text, &book, &ids, ask)
+        Session::start(text, &book, &ids, ask, Format::Plain)
+    }
+
+    #[test]
+    fn markdown_code_and_addresses_keep_their_letters() {
+        let book = RuleBook::compile_all().unwrap();
+        let ids: Vec<String> = RULES.iter().map(|rule| rule.id.to_string()).collect();
+        let text = "Все `все` [самолеты](https://все.рф/самолеты)\n\n    все самолеты\n";
+        let mut session = Session::start(text, &book, &ids, true, Format::Markdown);
+        assert_eq!(session.ambiguous_total(), 1);
+        // «Always ё» reaches every candidate of the word, but a protected word is no candidate.
+        session.choose(Letter::Yo, Scope::Everywhere);
+        assert_eq!(session.output_text(), "Всё `все` [самолёты](https://все.рф/самолеты)\n\n    все самолеты\n");
+        // The same text as plain text: every occurrence is a candidate.
+        let plain = Session::start(text, &book, &ids, false, Format::Plain);
+        assert_eq!(plain.output_text(), "Все `все` [самолёты](https://все.рф/самолёты)\n\n    все самолёты\n");
     }
 
     #[test]

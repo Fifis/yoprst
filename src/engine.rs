@@ -10,6 +10,7 @@
 
 use crate::rules::{Rule, RuleKind, RULES};
 use regex::{Regex, RegexBuilder};
+use std::ops::Range;
 
 /// Name of the capture group that must enclose the letter to be restored.
 const TARGET_GROUP: &str = "target";
@@ -66,11 +67,20 @@ impl RuleBook {
     /// Finds all candidates of the enabled rules, sorted by position.
     ///
     /// Rules are applied in table order. A match that overlaps a stretch already claimed by an earlier rule is
-    /// discarded, so the earlier, more specific rule always wins and no letter is ever claimed twice.
-    pub fn find_candidates(&self, text: &str, enabled_rule_ids: &[String]) -> Vec<Candidate> {
+    /// discarded, so the earlier, more specific rule always wins and no letter is ever claimed twice. The `protected`
+    /// byte ranges ([`crate::markup::protected_spans`]: code, addresses, and other markup) count as claimed from the
+    /// start, so no rule matches in them or across their edges.
+    pub fn find_candidates(
+        &self, text: &str, enabled_rule_ids: &[String], protected: &[Range<usize>],
+    ) -> Vec<Candidate> {
         let mut candidates: Vec<Candidate> = Vec::new();
-        // One flag per byte of the text: true if the byte lies inside an accepted match.
+        // One flag per byte of the text: true if the byte lies inside an accepted match or a protected span.
         let mut claimed = vec![false; text.len()];
+        for span in protected {
+            for flag in &mut claimed[span.clone()] {
+                *flag = true;
+            }
+        }
 
         for (rule_index, compiled) in self.rules.iter().enumerate() {
             let is_enabled = enabled_rule_ids.iter().any(|id| id == compiled.rule.id);
@@ -130,7 +140,7 @@ mod tests {
     /// Returns the matched words of all candidates, for compact assertions.
     fn matched_words(text: &str, enabled: &[String]) -> Vec<String> {
         let book = RuleBook::compile_all().expect("rule table must compile");
-        let candidates = book.find_candidates(text, enabled);
+        let candidates = book.find_candidates(text, enabled, &[]);
         candidates.iter().map(|c| text[c.match_start..c.match_end].to_string()).collect()
     }
 
@@ -169,9 +179,24 @@ mod tests {
     fn target_is_the_single_ye_letter() {
         let book = RuleBook::compile_all().unwrap();
         let text = "Вертолеты";
-        let candidate = &book.find_candidates(text, &all_rule_ids())[0];
+        let candidate = &book.find_candidates(text, &all_rule_ids(), &[])[0];
         assert_eq!(&text[candidate.target_start..candidate.target_end], "е");
         assert_eq!(candidate.kind, RuleKind::ObligatoryYo);
+    }
+
+    #[test]
+    fn protected_spans_and_their_edges_are_never_claimed() {
+        let book = RuleBook::compile_all().unwrap();
+        let text = "все `все` самолеты";
+        let code = text.find('`').unwrap()..text.rfind('`').unwrap() + 1;
+        let words = |protected: &[Range<usize>]| -> Vec<&str> {
+            let found = book.find_candidates(text, &all_rule_ids(), protected);
+            found.iter().map(|c| &text[c.match_start..c.match_end]).collect()
+        };
+        assert_eq!(words(&[]), ["все", "все", "самолеты"]);
+        assert_eq!(words(&[code.clone()]), ["все", "самолеты"]);
+        // A span covering only part of a word protects the whole word.
+        assert_eq!(words(&[code.start + 2..code.start + 3]), ["все", "самолеты"]);
     }
 
     #[test]
