@@ -221,7 +221,7 @@ mod tests {
     const MORPHOLOGY: &str = "type\tregex\tnote\texample\n\
         # a comment line\n\
         adj_1a\t((ы([йех]|ми?)|о(го|му?|[еюй])|ая|ую)|[аоы])?\tприл. тип 1а\tувёртливый\n\
-        v_8bbyo_g\t(е(чь|г(ут?|л[аои]|и(те)?)|жё(м(те)?|те?|шь))|ёг(ши)?)(с[ья])?\tгл.\tберечь\n\
+        v_8b/b, ё_g\t(е(чь|г(ут?|л[аои]|и(те)?)|жё(м(те)?|те?|шь))|ёг(ши)?)(с[ья])?\tгл.\tберечь\n\
         broken\t(а\tнезакрытая скобка\t—\n\
         v_irr\t\tгл. нерег.\tреветь\n";
 
@@ -263,7 +263,7 @@ mod tests {
             ## also a comment, not a header\n\
             \n\
             (пере|у)вёртлив\tadj_1a\n\
-            (по|при|с|у)бер\tv_8bbyo_g  # trailing comment\n\
+            (по|при|с|у)бер\tv_8b/b, ё_g  # trailing comment\n\
             м[её]л\tv_irr\tмел — сущ., мёл — гл.\n\
             вёртче\n\
             шлепок\n\
@@ -278,7 +278,7 @@ mod tests {
             entries.iter().map(|entry| (entry.line, entry.source, entry.note, entry.targets)).collect();
         assert_eq!(summary, [
             (4, "(пере|у)вёртлив\tadj_1a", None, 1),
-            (5, "(по|при|с|у)бер\tv_8bbyo_g", None, 2),
+            (5, "(по|при|с|у)бер\tv_8b/b, ё_g", None, 2),
             (6, "м[её]л\tv_irr", Some("мел — сущ., мёл — гл."), 1),
             (7, "вёртче", None, 1),
             (11, "сам[- ]шёст", None, 1),
