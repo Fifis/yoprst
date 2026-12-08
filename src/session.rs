@@ -10,7 +10,8 @@
 
 use crate::engine::{yo_for, Candidate, RuleBook};
 use crate::markup::{protected_spans, Format};
-use crate::rules::{Rule, RuleKind, RULES};
+use crate::rules::{Rule, RuleKind};
+use std::collections::BTreeMap;
 
 /// The state of one candidate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,10 +105,16 @@ impl Session {
         Some(&self.text[candidate.match_start..candidate.match_end])
     }
 
-    /// The rule that produced the current candidate.
+    /// The rule group that produced the current candidate.
     pub fn current_rule(&self) -> Option<&'static Rule> {
         let index = self.current_index()?;
-        Some(&RULES[self.candidates[index].rule_index])
+        Some(self.candidates[index].rule)
+    }
+
+    /// The note of the dictionary entry behind the current candidate («мел — сущ., мёл — гл. мести»), if any.
+    pub fn current_note(&self) -> Option<&'static str> {
+        let index = self.current_index()?;
+        self.candidates[index].note
     }
 
     pub fn is_finished(&self) -> bool {
@@ -133,23 +140,17 @@ impl Session {
         self.decisions.iter().filter(|&&d| d == Decision::Automatic).count()
     }
 
-    /// How many ё each rule has put into the output so far (obligatory replacements and ambiguous words resolved as
-    /// ё), in the order of the rule table; rules that put none are omitted. This only reads the decisions: the
-    /// summary of the interface reports it, and it changes nothing in the output.
+    /// How many ё each rule group has put into the output so far (obligatory replacements and ambiguous letters
+    /// resolved as ё), in the order of the rule table; groups that put none are omitted. This only reads the
+    /// decisions: the summary of the interface reports it, and it changes nothing in the output.
     pub fn applied_by_rule(&self) -> Vec<(&'static Rule, usize)> {
-        let mut counts = vec![0usize; RULES.len()];
+        let mut counts: BTreeMap<usize, (&'static Rule, usize)> = BTreeMap::new();
         for (candidate, decision) in self.candidates.iter().zip(&self.decisions) {
             if matches!(decision, Decision::Automatic | Decision::ChosenYo) {
-                counts[candidate.rule_index] += 1;
+                counts.entry(candidate.rule_index).or_insert((candidate.rule, 0)).1 += 1;
             }
         }
-        let mut applied = Vec::new();
-        for (rule, count) in RULES.iter().zip(counts) {
-            if count > 0 {
-                applied.push((rule, count));
-            }
-        }
-        applied
+        counts.into_values().collect()
     }
 
     // ----- User actions -----
@@ -203,10 +204,12 @@ impl Session {
         self.history.push(changes);
     }
 
-    /// Candidates with equal keys are «the same word» for the «Всегда …» buttons.
-    fn grouping_key(&self, index: usize) -> (usize, String) {
+    /// Candidates with equal keys are «the same letter of the same word» for the «Всегда …» buttons: same rule group,
+    /// same matched word up to letter case, same position of the letter in it (т[её]м[её]н has two letters).
+    fn grouping_key(&self, index: usize) -> (usize, String, usize) {
         let candidate = &self.candidates[index];
-        (candidate.rule_index, self.text[candidate.match_start..candidate.match_end].to_lowercase())
+        let word = self.text[candidate.match_start..candidate.match_end].to_lowercase();
+        (candidate.rule_index, word, candidate.target_start - candidate.match_start)
     }
 
     // ----- Output -----
@@ -220,28 +223,42 @@ impl Session {
         output
     }
 
-    /// The processed text divided into plain stretches and annotated candidate words.
+    /// The processed text divided into plain stretches and annotated words.
+    ///
+    /// The engine sorts candidates by position, one per letter; each lies in a word (a hyphen-separated part), and
+    /// the words of different candidates either coincide or do not overlap. A word with one candidate is one
+    /// segment. A word with several (т[её]м[её]н) is cut after each candidate's letter, the last piece running to the
+    /// end of the word, so that every letter keeps its own mark: «тё|мен».
     pub fn segments(&self) -> Vec<Segment> {
         let current = self.current_index();
         let mut segments = Vec::new();
         let mut position = 0;
+        let mut index = 0;
 
-        for (index, candidate) in self.candidates.iter().enumerate() {
-            // Candidates are sorted and never overlap (guaranteed by the engine), so position <= match_start.
-            if position < candidate.match_start {
-                let plain = self.text[position..candidate.match_start].to_string();
-                segments.push(Segment { text: plain, mark: Mark::Plain });
+        while index < self.candidates.len() {
+            let word_start = self.candidates[index].word_start;
+            let word_end = self.candidates[index].word_end;
+            let mut next = index;
+            while next < self.candidates.len() && self.candidates[next].word_start == word_start {
+                next += 1;
             }
-            let mark = match self.decisions[index] {
-                Decision::Automatic => Mark::Automatic,
-                Decision::ChosenYo => Mark::ChosenYo,
-                Decision::ChosenYe => Mark::ChosenYe,
-                Decision::Skipped => Mark::Skipped,
-                Decision::Pending if current == Some(index) => Mark::Current,
-                Decision::Pending => Mark::Pending,
-            };
-            segments.push(Segment { text: self.render_candidate(index), mark });
-            position = candidate.match_end;
+
+            if position < word_start {
+                segments.push(Segment { text: self.text[position..word_start].to_string(), mark: Mark::Plain });
+            }
+            let mut piece_start = word_start;
+            for piece in index..next {
+                let candidate = &self.candidates[piece];
+                let piece_end = if piece + 1 == next { word_end } else { candidate.target_end };
+                let mut text = String::new();
+                text.push_str(&self.text[piece_start..candidate.target_start]);
+                text.push_str(self.letter(piece));
+                text.push_str(&self.text[candidate.target_end..piece_end]);
+                segments.push(Segment { text, mark: self.mark(piece, current) });
+                piece_start = piece_end;
+            }
+            position = word_end;
+            index = next;
         }
 
         if position < self.text.len() {
@@ -250,35 +267,51 @@ impl Session {
         segments
     }
 
-    /// The matched word with its target letter turned into ё if the decision calls for it.
-    fn render_candidate(&self, index: usize) -> String {
+    /// The candidate's letter: ё of the same case if the decision calls for it, otherwise the original е.
+    fn letter(&self, index: usize) -> &str {
         let candidate = &self.candidates[index];
-        let before = &self.text[candidate.match_start..candidate.target_start];
-        let target = &self.text[candidate.target_start..candidate.target_end];
-        let after = &self.text[candidate.target_end..candidate.match_end];
-
+        let original = &self.text[candidate.target_start..candidate.target_end];
         let wants_yo = matches!(self.decisions[index], Decision::Automatic | Decision::ChosenYo);
-        let letter = if wants_yo { yo_for(target).unwrap_or(target) } else { target };
-        format!("{before}{letter}{after}")
+        if wants_yo { yo_for(original).unwrap_or(original) } else { original }
+    }
+
+    fn mark(&self, index: usize, current: Option<usize>) -> Mark {
+        match self.decisions[index] {
+            Decision::Automatic => Mark::Automatic,
+            Decision::ChosenYo => Mark::ChosenYo,
+            Decision::ChosenYe => Mark::ChosenYe,
+            Decision::Skipped => Mark::Skipped,
+            Decision::Pending if current == Some(index) => Mark::Current,
+            Decision::Pending => Mark::Pending,
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rules::{test_data, ALL_CAPS};
 
     const SAMPLE: &str = "Все самолеты взлетели. Все было тихо. ВСЕ!";
 
+    fn book() -> RuleBook {
+        RuleBook::compile(test_data::RULES, test_data::MORPHOLOGY).unwrap()
+    }
+
+    fn all_ids() -> Vec<String> {
+        let mut ids: Vec<String> = test_data::RULES.iter().map(|rule| rule.id.to_string()).collect();
+        ids.push(ALL_CAPS.id.to_string());
+        ids
+    }
+
     fn start(text: &str, ask: bool) -> Session {
-        let book = RuleBook::compile_all().unwrap();
-        let ids: Vec<String> = RULES.iter().map(|rule| rule.id.to_string()).collect();
-        Session::start(text, &book, &ids, ask, Format::Plain)
+        Session::start(text, &book(), &all_ids(), ask, Format::Plain)
     }
 
     #[test]
     fn markdown_code_and_addresses_keep_their_letters() {
-        let book = RuleBook::compile_all().unwrap();
-        let ids: Vec<String> = RULES.iter().map(|rule| rule.id.to_string()).collect();
+        let book = book();
+        let ids = all_ids();
         let text = "Все `все` [самолеты](https://все.рф/самолеты)\n\n    все самолеты\n";
         let mut session = Session::start(text, &book, &ids, true, Format::Markdown);
         assert_eq!(session.ambiguous_total(), 1);
@@ -402,5 +435,22 @@ mod tests {
         let twice = start(&once, true).output_text();
         assert_eq!(once, "Вертолётами и самолётов");
         assert_eq!(twice, once);
+    }
+
+    #[test]
+    fn each_letter_of_a_doubly_ambiguous_word_is_decided_separately() {
+        let mut session = start("темен и темен", true);
+        assert_eq!(session.current_note(), Some("темя — темён, тёмный — тёмен"));
+        let pieces: Vec<(String, Mark)> = session.segments().into_iter().map(|s| (s.text, s.mark)).collect();
+        let expected = [("те", Mark::Current), ("мен", Mark::Pending), (" и ", Mark::Plain), ("те", Mark::Pending),
+                        ("мен", Mark::Pending)];
+        let expected: Vec<(String, Mark)> = expected.iter().map(|(text, mark)| (text.to_string(), *mark)).collect();
+        assert_eq!(pieces, expected);
+        // «Всегда Ё» on the first letter reaches the first letter of the second word, and only it.
+        session.choose(Letter::Yo, Scope::Everywhere);
+        assert_eq!(session.output_text(), "тёмен и тёмен");
+        session.choose(Letter::Ye, Scope::Everywhere);
+        assert!(session.is_finished());
+        assert_eq!(session.output_text(), "тёмен и тёмен");
     }
 }

@@ -1,15 +1,29 @@
 # Glossary
 
-**Rule** — an entry of the rule table (`src/rules.rs`): a regular expression with a `target` group, a kind, a title,
-and a hover description. Can be enabled or disabled in the interface.
+**Rule** (rule group) — one stem dictionary of `dictionary/` with its kind, title, and hover description
+(`src/rules.rs`); the interface enables or disables it as a whole, so proper names can be switched off independently.
 
-**Rule table** — the ordered list of rules (`RULES`). Earlier rules take precedence over later ones on overlap.
+**Rule table** — the list of rule groups (`RULES`). Order does not decide between them: a letter claimed by an
+obligatory and an ambiguous entry alike is ambiguous.
 
-**Rule book** — the compiled form of the whole rule table (`RuleBook`), built once at page load.
+**Entry** — one usable line of a stem dictionary, `stem⇥code⇥note`, turned into an anchored pattern (`dictionary::Entry`).
 
-**Target letter** — the single е/Е enclosed by the `(?P<target>…)` group; the only character a rule may change.
+**Declension code** — the label after the stem (`adj_1a`, `n_d2_m_1a`, `v_irr`): the key of an ending regex in
+`morphology.tsv`, appended to the stem. No code, or an empty ending, means the stem is a whole word.
 
-**Candidate** — a match of an enabled rule in the text: the matched word plus the position of its target letter.
+**Rule book** — the parsed and compiled form of all rule groups (`RuleBook`), built once at page load.
+
+**Target group** — a numbered named group `(?P<yoN>[её])` made from each ё (and each manual `[её]`) of an entry.
+
+**Target letter** — the е/Е captured by a target group; the only kind of character the engine changes.
+
+**Span** — a word (letters joined by single hyphens) or a run of its hyphen-separated parts; the unit an entry must
+match whole.
+
+**Words in capitals** — a span of at least two letters with none in lower case; processed only when the setting
+«Слова ЗАГЛАВНЫМИ» (`ALL_CAPS`) is on, as lower case and, for proper names, also title-cased.
+
+**Candidate** — one target letter found in the text, with its rule group, kind, entry note, matched span, and word.
 
 **Protected span** — a stretch of the text that keeps its letters whatever the rules say (`markup::protected_spans`):
 in Markdown, code, addresses, reference labels, and HTML tags. A rule match inside one, or across its edge, is
@@ -25,7 +39,8 @@ discarded. Plain text has none.
 
 **Current candidate** — the first pending candidate, about which the user is being asked.
 
-**Grouping key** — rule plus lower-cased matched word; candidates with equal keys are treated alike by «Всегда Е/Ё».
+**Grouping key** — rule group, lower-cased matched span, and position of the letter in it; candidates with equal keys
+are treated alike by «Всегда Е/Ё».
 
 **Segment** — a stretch of output text with a display mark (`plain`, `automatic`, `chosen-yo`, `chosen-ye`, `pending`,
 `current`, `skipped`), rendered as a CSS class.

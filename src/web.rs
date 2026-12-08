@@ -6,17 +6,17 @@
 
 use crate::engine::RuleBook;
 use crate::markup::Format;
-use crate::rules::RuleKind;
+use crate::rules::{RuleKind, ALL_CAPS};
 use crate::session::{Letter, Mark, Scope, Session};
 use wasm_bindgen::prelude::*;
 
-/// Description of one rule, for building the option checkboxes.
+/// Description of one rule group (or of the words-in-capitals setting), for building the option checkboxes.
 #[wasm_bindgen(getter_with_clone)]
 pub struct RuleInfo {
     pub id: String,
     pub title: String,
     pub description: String,
-    /// "obligatory" or "ambiguous"; used as a CSS class and for grouping.
+    /// "obligatory", "ambiguous", or "setting"; used as a CSS class and for grouping.
     pub kind: String,
     pub enabled_by_default: bool,
 }
@@ -44,7 +44,8 @@ pub struct WebEngine {
 
 #[wasm_bindgen]
 impl WebEngine {
-    /// Compiles all rules. Throws a JavaScript `Error` with a readable message if a rule is malformed.
+    /// Parses and compiles the embedded dictionaries. Malformed lines are skipped (see [`WebEngine::warnings`]);
+    /// a JavaScript `Error` with a readable message is thrown only if the dictionaries cannot be compiled at all.
     #[wasm_bindgen(constructor)]
     pub fn new() -> Result<WebEngine, JsError> {
         let book = RuleBook::compile_all().map_err(|message| JsError::new(&message))?;
@@ -53,8 +54,7 @@ impl WebEngine {
 
     pub fn rules(&self) -> Vec<RuleInfo> {
         let mut infos = Vec::new();
-        for compiled in self.book.rules() {
-            let rule = compiled.rule;
+        for rule in self.book.rules() {
             let kind = match rule.kind {
                 RuleKind::ObligatoryYo => "obligatory",
                 RuleKind::Ambiguous => "ambiguous",
@@ -67,7 +67,25 @@ impl WebEngine {
                 enabled_by_default: rule.enabled_by_default,
             });
         }
+        // The words-in-capitals setting is switched like a rule group; the engine reads its ID among the enabled ones.
+        infos.push(RuleInfo {
+            id: ALL_CAPS.id.to_string(),
+            title: ALL_CAPS.title.to_string(),
+            description: ALL_CAPS.description.to_string(),
+            kind: "setting".to_string(),
+            enabled_by_default: ALL_CAPS.enabled_by_default,
+        });
         infos
+    }
+
+    /// Malformed dictionary lines that were skipped, one message each, for the journal.
+    pub fn warnings(&self) -> Vec<String> {
+        self.book.warnings().to_vec()
+    }
+
+    /// Number of usable dictionary entries.
+    pub fn entry_count(&self) -> usize {
+        self.book.entry_count()
     }
 
     /// Starts a new session on `text` with the given rules enabled; `format` is the page's format choice
@@ -124,8 +142,13 @@ impl WebSession {
         self.session.current_word().map(|word| word.to_string())
     }
 
+    /// The description of the current candidate's rule group, followed by the note of its dictionary entry, if any.
     pub fn current_rule_description(&self) -> Option<String> {
-        self.session.current_rule().map(|rule| rule.description.to_string())
+        let rule = self.session.current_rule()?;
+        match self.session.current_note() {
+            Some(note) => Some(format!("{} ({note})", rule.description)),
+            None => Some(rule.description.to_string()),
+        }
     }
 
     pub fn ambiguous_total(&self) -> usize {

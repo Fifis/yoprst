@@ -37,6 +37,8 @@ async function main() {
   element('button-process').disabled = false;
   element('button-sample').disabled = false;
   log(t('loaded', { milliseconds: Math.round(performance.now()), rules: ruleDescriptions.size }));
+  // Malformed dictionary lines, skipped by the engine: technical messages in Russian, like the rule descriptions.
+  for (const warning of engine.warnings()) log(warning);
 }
 
 // One checkbox per rule; the rule description is shown on hover.
