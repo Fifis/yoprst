@@ -26,6 +26,10 @@ README2.md
 VGIV.md
 
 /dictionary/wiktionary
+/dictionary/zaliznyak/*.tar.gz
+/dictionary/zaliznyak/zalizniak*
+/dictionary/zaliznyak/*.tsv
 /dictionary/yox*.txt
 
 /dist/
+

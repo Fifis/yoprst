@@ -110,6 +110,12 @@ fn regressions_of_dictionary_errors() {
         ("села", "с[е|ё]ла"),
         ("по селам и селах", "по сёлам и сёлах"),
         ("селами, селу", "сёлами, селу"),
+        // Keys renamed after Zaliznyak (F017): an unknown key would skip the line with a warning and lose the word.
+        ("ноздрей, соплей", "ноздрёй, соплёй"),
+        ("легонький", "лёгонький"),
+        ("перелетный", "перелётный"),
+        ("блекнуть, поблекнуть", "блёкнуть, поблёкнуть"),
+        ("причесанный, отвлеченный", "причёсанный, отвлечённый"),
     ];
     for (input, expected) in cases {
         assert_eq!(render(input, &all_ids()), *expected, "input: {input}");
