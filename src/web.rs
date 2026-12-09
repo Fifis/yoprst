@@ -6,17 +6,17 @@
 
 use crate::engine::RuleBook;
 use crate::markup::Format;
-use crate::rules::{RuleKind, ALL_CAPS};
+use crate::rules::{RuleKind, SETTINGS};
 use crate::session::{Letter, Mark, Scope, Session};
 use wasm_bindgen::prelude::*;
 
-/// Description of one rule group (or of the words-in-capitals setting), for building the option checkboxes.
+/// Description of one rule group (or of a setting), for building the option checkboxes.
 #[wasm_bindgen(getter_with_clone)]
 pub struct RuleInfo {
     pub id: String,
     pub title: String,
     pub description: String,
-    /// "obligatory", "ambiguous", or "setting"; used as a CSS class and for grouping.
+    /// "obligatory", "obligatory-ye", "ambiguous", or "setting"; used as a CSS class and for grouping.
     pub kind: String,
     pub enabled_by_default: bool,
 }
@@ -28,7 +28,7 @@ pub struct SegmentView {
     pub mark: String,
 }
 
-/// How many ё one rule has put into the output, for the summary under the buttons.
+/// How many letters one rule has changed in the output, for the summary under the buttons.
 #[wasm_bindgen(getter_with_clone)]
 pub struct RuleTally {
     pub id: String,
@@ -57,6 +57,7 @@ impl WebEngine {
         for rule in self.book.rules() {
             let kind = match rule.kind {
                 RuleKind::ObligatoryYo => "obligatory",
+                RuleKind::ObligatoryYe => "obligatory-ye",
                 RuleKind::Ambiguous => "ambiguous",
             };
             infos.push(RuleInfo {
@@ -67,14 +68,16 @@ impl WebEngine {
                 enabled_by_default: rule.enabled_by_default,
             });
         }
-        // The words-in-capitals setting is switched like a rule group; the engine reads its ID among the enabled ones.
-        infos.push(RuleInfo {
-            id: ALL_CAPS.id.to_string(),
-            title: ALL_CAPS.title.to_string(),
-            description: ALL_CAPS.description.to_string(),
-            kind: "setting".to_string(),
-            enabled_by_default: ALL_CAPS.enabled_by_default,
-        });
+        // The settings are switched like rule groups; the engine reads their IDs among the enabled ones.
+        for setting in SETTINGS {
+            infos.push(RuleInfo {
+                id: setting.id.to_string(),
+                title: setting.title.to_string(),
+                description: setting.description.to_string(),
+                kind: "setting".to_string(),
+                enabled_by_default: setting.enabled_by_default,
+            });
+        }
         infos
     }
 
@@ -163,11 +166,16 @@ impl WebSession {
         self.session.automatic_count()
     }
 
+    /// Words broken by a hyphen and spaces that were recognised («перене- сённый»).
+    pub fn broken_words(&self) -> usize {
+        self.session.broken_words()
+    }
+
     pub fn output_text(&self) -> String {
         self.session.output_text()
     }
 
-    /// The rules that have put ё into the output so far, in the order of the rule table.
+    /// The rules that have changed letters in the output so far, in the order of the rule table.
     pub fn applied_by_rule(&self) -> Vec<RuleTally> {
         let mut tallies = Vec::new();
         for (rule, count) in self.session.applied_by_rule() {

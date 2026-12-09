@@ -1,14 +1,14 @@
 //! Interactive resolution of candidates and assembly of the output text.
 //!
-//! A [`Session`] is created when the user presses the process button. Obligatory candidates are applied at once;
-//! ambiguous ones become *pending* and are presented one at a time, in textual order. The six interface buttons
-//! correspond to [`Session::choose`] (four combinations of letter and scope), [`Session::undo`], and
-//! [`Session::abort`].
+//! A [`Session`] is created when the user presses the process button. Obligatory candidates (е → ё, and with the
+//! check of written ё also ё → е) are applied at once; ambiguous ones become *pending* and are presented one at a
+//! time, in textual order. The six interface buttons correspond to [`Session::choose`] (four combinations of letter
+//! and scope), [`Session::undo`], and [`Session::abort`].
 //!
 //! The original text is never modified. The output is rebuilt from the original text and the list of decisions,
 //! either as plain text ([`Session::output_text`]) or as annotated segments for highlighting ([`Session::segments`]).
 
-use crate::engine::{yo_for, Candidate, RuleBook};
+use crate::engine::{with_ye, with_yo, Candidate, RuleBook};
 use crate::markup::{protected_spans, Format};
 use crate::rules::{Rule, RuleKind};
 use std::collections::BTreeMap;
@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 /// The state of one candidate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Decision {
-    /// Obligatory ё, applied without asking.
+    /// Obligatory, applied without asking: ё for [`RuleKind::ObligatoryYo`], е for [`RuleKind::ObligatoryYe`].
     Automatic,
     /// Ambiguous, waiting for the user.
     Pending,
@@ -24,7 +24,7 @@ pub enum Decision {
     ChosenYo,
     /// Ambiguous, the user chose е.
     ChosenYe,
-    /// Ambiguous, left as е without a decision (processing aborted, or asking disabled).
+    /// Ambiguous, left as written without a decision (processing aborted, or asking disabled).
     Skipped,
 }
 
@@ -66,29 +66,33 @@ pub struct Session {
     text: String,
     candidates: Vec<Candidate>,
     decisions: Vec<Decision>,
+    /// Words broken by a hyphen and spaces that the engine recognised («перене- сённый»).
+    broken_words: usize,
     /// One entry per user action: the candidates it changed and their previous decisions, for undo.
     history: Vec<Vec<(usize, Decision)>>,
 }
 
 impl Session {
     /// Finds the candidates in `text` and applies the obligatory ones.
-    /// If `ask_about_ambiguous` is false, ambiguous candidates are left as е and only highlighted. The `format`
-    /// decides which markup is left untouched ([`crate::markup::protected_spans`]).
+    /// If `ask_about_ambiguous` is false, ambiguous candidates are left as written and only highlighted. The
+    /// `format` decides which markup is left untouched ([`crate::markup::protected_spans`]).
     pub fn start(
         text: &str, book: &RuleBook, enabled_rule_ids: &[String], ask_about_ambiguous: bool, format: Format,
     ) -> Session {
         let protected = protected_spans(text, format);
-        let candidates = book.find_candidates(text, enabled_rule_ids, &protected);
+        let findings = book.examine(text, enabled_rule_ids, &protected);
+        let candidates = findings.candidates;
         let mut decisions = Vec::with_capacity(candidates.len());
         for candidate in &candidates {
             let decision = match candidate.kind {
-                RuleKind::ObligatoryYo => Decision::Automatic,
+                RuleKind::ObligatoryYo | RuleKind::ObligatoryYe => Decision::Automatic,
                 RuleKind::Ambiguous if ask_about_ambiguous => Decision::Pending,
                 RuleKind::Ambiguous => Decision::Skipped,
             };
             decisions.push(decision);
         }
-        Session { text: text.to_string(), candidates, decisions, history: Vec::new() }
+        let broken_words = findings.broken_words;
+        Session { text: text.to_string(), candidates, decisions, broken_words, history: Vec::new() }
     }
 
     // ----- Queries used by the interface -----
@@ -140,13 +144,19 @@ impl Session {
         self.decisions.iter().filter(|&&d| d == Decision::Automatic).count()
     }
 
-    /// How many ё each rule group has put into the output so far (obligatory replacements and ambiguous letters
-    /// resolved as ё), in the order of the rule table; groups that put none are omitted. This only reads the
-    /// decisions: the summary of the interface reports it, and it changes nothing in the output.
+    /// Number of words broken by a hyphen and spaces that were recognised («перене- сённый»); the interface then
+    /// suggests removing such breaks with the reflower.
+    pub fn broken_words(&self) -> usize {
+        self.broken_words
+    }
+
+    /// How many letters each rule group has changed in the output so far (obligatory replacements, and ambiguous
+    /// letters resolved otherwise than written), in the order of the rule table; groups that changed none are
+    /// omitted. This only reads the decisions: the summary of the interface reports it.
     pub fn applied_by_rule(&self) -> Vec<(&'static Rule, usize)> {
         let mut counts: BTreeMap<usize, (&'static Rule, usize)> = BTreeMap::new();
-        for (candidate, decision) in self.candidates.iter().zip(&self.decisions) {
-            if matches!(decision, Decision::Automatic | Decision::ChosenYo) {
+        for (index, candidate) in self.candidates.iter().enumerate() {
+            if self.letter(index) != &self.text[candidate.target_start..candidate.target_end] {
                 counts.entry(candidate.rule_index).or_insert((candidate.rule, 0)).1 += 1;
             }
         }
@@ -176,7 +186,7 @@ impl Session {
         self.apply(&affected, new_decision);
     }
 
-    /// Stops asking: every pending candidate is left as е. The abort itself can be undone.
+    /// Stops asking: every pending candidate is left as written. The abort itself can be undone.
     pub fn abort(&mut self) {
         let pending: Vec<usize> =
             (0..self.decisions.len()).filter(|&index| self.decisions[index] == Decision::Pending).collect();
@@ -205,10 +215,11 @@ impl Session {
     }
 
     /// Candidates with equal keys are «the same letter of the same word» for the «Всегда …» buttons: same rule group,
-    /// same matched word up to letter case, same position of the letter in it (т[её]м[её]н has two letters).
+    /// same matched word up to letter case and to е/ё («все» and a checked «всё»), same position of the letter in it
+    /// (т[её]м[её]н has two letters).
     fn grouping_key(&self, index: usize) -> (usize, String, usize) {
         let candidate = &self.candidates[index];
-        let word = self.text[candidate.match_start..candidate.match_end].to_lowercase();
+        let word = self.text[candidate.match_start..candidate.match_end].to_lowercase().replace('ё', "е");
         (candidate.rule_index, word, candidate.target_start - candidate.match_start)
     }
 
@@ -267,12 +278,16 @@ impl Session {
         segments
     }
 
-    /// The candidate's letter: ё of the same case if the decision calls for it, otherwise the original е.
+    /// The candidate's letter in the output, in the case of the original: as decided, or as written while undecided.
     fn letter(&self, index: usize) -> &str {
         let candidate = &self.candidates[index];
         let original = &self.text[candidate.target_start..candidate.target_end];
-        let wants_yo = matches!(self.decisions[index], Decision::Automatic | Decision::ChosenYo);
-        if wants_yo { yo_for(original).unwrap_or(original) } else { original }
+        match self.decisions[index] {
+            Decision::Automatic if candidate.kind == RuleKind::ObligatoryYe => with_ye(original),
+            Decision::Automatic | Decision::ChosenYo => with_yo(original),
+            Decision::ChosenYe => with_ye(original),
+            Decision::Pending | Decision::Skipped => original,
+        }
     }
 
     fn mark(&self, index: usize, current: Option<usize>) -> Mark {
@@ -290,7 +305,7 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rules::{test_data, ALL_CAPS};
+    use crate::rules::{test_data, ALL_CAPS, BROKEN_WORDS, CHECK_YO};
 
     const SAMPLE: &str = "Все самолеты взлетели. Все было тихо. ВСЕ!";
 
@@ -452,5 +467,26 @@ mod tests {
         session.choose(Letter::Ye, Scope::Everywhere);
         assert!(session.is_finished());
         assert_eq!(session.output_text(), "тёмен и тёмен");
+    }
+
+    #[test]
+    fn written_yo_can_become_ye_and_broken_words_are_counted() {
+        let mut ids = all_ids();
+        ids.push(CHECK_YO.id.to_string());
+        ids.push(BROKEN_WORDS.id.to_string());
+        let mut session = Session::start("Всё о само- лете и афёре; всё.", &book(), &ids, true, Format::Plain);
+        // The «е» dictionary turns «афёре» into «афере» at once; the written ё of «всё» are asked about.
+        assert_eq!(session.broken_words(), 1);
+        assert_eq!(session.current_word(), Some("Всё"));
+        // «Всегда Е» reaches the second «всё» as well.
+        session.choose(Letter::Ye, Scope::Everywhere);
+        assert!(session.is_finished());
+        assert_eq!(session.output_text(), "Все о само- лёте и афере; все.");
+        let applied: Vec<(&str, usize)> =
+            session.applied_by_rule().iter().map(|(rule, count)| (rule.id, *count)).collect();
+        assert_eq!(applied, [("samolyot", 1), ("vsyo", 2), ("afera", 1)]);
+        // Undone, the written ё are back as they were.
+        session.undo();
+        assert_eq!(session.output_text(), "Всё о само- лёте и афере; всё.");
     }
 }

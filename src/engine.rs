@@ -2,32 +2,48 @@
 //!
 //! [`RuleBook::compile_all`] is the expensive step, run once at start-up: it parses the dictionaries
 //! ([`crate::dictionary`]) and compiles all their patterns into two `RegexSet`s, one for common words and one for
-//! proper names. [`RuleBook::find_candidates`] is the cheap step, run each time the user presses the process button:
-//! it returns the positions of letters е that may need ё. It does not modify the text; [`crate::session`] decides
-//! what to do with each candidate.
+//! proper names. [`RuleBook::examine`] is the cheap step, run each time the user presses the process button: it
+//! returns the letters е that may need ё and, with [`CHECK_YO`], the letters ё written in the text that may need е.
+//! It does not modify the text; [`crate::session`] decides what to do with each candidate.
 //!
 //! # Strategy
 //!
-//! The text is cut into words: letters joined by single hyphens. Every word and every run of its hyphen-separated
-//! parts («кик-боксер» and «боксер») is a *span*; a span is tried only if it contains е. This reproduces
-//! «whole words, the hyphen being a boundary» without `\b`, which would push `regex` off its fast automaton on
-//! Cyrillic text (hundreds of times slower). Each set answers in one pass which patterns match a span; only those
-//! patterns are then run individually, to locate their `yoN` groups. The individual regexes are compiled lazily,
-//! on first use, since most of the several thousand entries never match a given text.
+//! The text is cut into words: letters joined by single hyphens. With [`BROKEN_WORDS`], words separated by a hyphen
+//! and spaces («перене- сённый») are joined into one word, examined without that gap, unless the second is a
+//! conjunction after a hanging hyphen («двух- и трёхэтажный»); if the joined word matches no entry, its pieces are
+//! also examined as ordinary words. Every word and every run of its hyphen-separated parts
+//! («кик-боксер» and «боксер») is a *span*; a span is tried only if it contains е (or ё, with [`CHECK_YO`]). This
+//! reproduces «whole words, the hyphen being a boundary» without `\b`, which would push `regex` off its fast automaton
+//! on Cyrillic text (hundreds of times slower). Each set answers in one pass which patterns match a span; only those
+//! patterns are then run individually, to locate their `yoN` groups. The individual regexes are compiled lazily, on
+//! first use, since most of the several thousand entries never match a given text.
 //!
 //! Common words are matched against the lower-cased span, proper names against the span as written. A span in
 //! capitals (at least two letters, none lower-case) is processed only if the [`ALL_CAPS`] setting is enabled; proper
 //! names are then also tried with a capital first letter in each part («ПУГАЧЕВ» → «Пугачев») and wholly in lower
 //! case (entries such as «пугачёвщин»). All these forms keep the byte offsets of the original text.
 //!
-//! A letter claimed by several entries is a single candidate; it is ambiguous if any of them is ambiguous.
+//! # Claims
+//!
+//! Each letter gathers the *claims* of the entries that match its spans: obligatory ё, ambiguous, or obligatory е
+//! (the «е» dictionaries, which claim every ё written in the words they match). With [`CHECK_YO`], a span containing ё
+//! is matched with every ё read as е, as an unёfied text would show it; an entry that matches such a word but puts no
+//! ё where one is written marks that ё as *misplaced*. The claims decide in [`RuleBook::examine`]: a letter claimed by
+//! an ambiguous entry, or by an obligatory ё entry and an obligatory е entry alike, is ambiguous.
 
 use crate::dictionary::{parse_dictionary, Entry, Morphology};
-use crate::rules::{Rule, RuleKind, ALL_CAPS, MORPHOLOGY, RULES};
+use crate::rules::{Rule, RuleKind, ALL_CAPS, BROKEN_WORDS, CHECK_YO, CONFIRM_PROPER, MORPHOLOGY, RULES};
 use regex::{Regex, RegexSet, RegexSetBuilder};
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::ops::Range;
+
+/// Conjunctions after a hanging hyphen («двух- и трёхэтажный», «северо- или южноамериканский»): a hyphen and spaces
+/// before them break no word.
+const HANGING_HYPHEN_CONJUNCTIONS: &[&str] = &["и", "или", "либо"];
+
+/// The note shown with a written ё that the dictionaries put elsewhere in the word.
+const MISPLACED_NOTE: &str = "«ё» стоит не там, где её ставит словарь";
 
 /// A dictionary entry with its regex, compiled on first use (`None` if it fails to compile).
 struct CompiledEntry {
@@ -54,13 +70,15 @@ pub struct RuleBook {
     warnings: Vec<String>,
 }
 
-/// A letter е that may need ё. All offsets are byte offsets into the original UTF-8 text.
+/// A letter е that may need ё, or (with [`CHECK_YO`]) a written ё that may need е. All offsets are byte offsets into
+/// the original UTF-8 text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
     /// Index of the rule group in the rule book, and the group itself.
     pub rule_index: usize,
     pub rule: &'static Rule,
-    /// Ambiguous if any entry claiming the letter is ambiguous.
+    /// [`RuleKind::ObligatoryYo`] turns е into ё, [`RuleKind::ObligatoryYe`] turns ё into е, and
+    /// [`RuleKind::Ambiguous`] asks the user.
     pub kind: RuleKind,
     /// The note of the entry, if any («мел — сущ., мёл — гл. мести»).
     pub note: Option<&'static str>,
@@ -70,16 +88,67 @@ pub struct Candidate {
     /// The hyphen-separated part containing the letter: the stretch highlighted in the output.
     pub word_start: usize,
     pub word_end: usize,
-    /// The letter е or Е to be turned into ё or Ё.
+    /// The letter (е, Е, ё, or Ё) to be decided.
     pub target_start: usize,
     pub target_end: usize,
+}
+
+/// The result of examining a text.
+#[derive(Debug)]
+pub struct Findings {
+    /// The candidates, sorted by position.
+    pub candidates: Vec<Candidate>,
+    /// Words broken by a hyphen and spaces («перене- сённый») that were joined for examination.
+    pub broken_words: usize,
+}
+
+/// A word of the text, by the byte ranges of its hyphen-separated parts. A word broken by a hyphen and spaces has a
+/// gap («- ») that matching skips; the part «перене- сённый» runs across it.
+struct Word {
+    parts: Vec<Range<usize>>,
+    gaps: Vec<Range<usize>>,
+}
+
+/// One span under examination: a run of parts of a word, with the gaps that lie inside it.
+struct Span {
+    range: Range<usize>,
+    gaps: Vec<Range<usize>>,
+}
+
+/// The settings and lookup tables of one examination, shared by all its spans.
+struct Pass<'a> {
+    text: &'a str,
+    /// The text lower-cased letter by letter, with the same byte offsets.
+    lower: &'a str,
+    is_protected: &'a [bool],
+    /// Whether each rule group is enabled, by rule index.
+    enabled: &'a [bool],
+    all_caps: bool,
+    check_yo: bool,
+}
+
+/// What an entry says about one letter, from the weakest to the strongest: the strongest claim decides which entry
+/// (rule group and note) a candidate shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Claim {
+    /// The entry matches the word but puts no ё at this written ё.
+    Misplaced,
+    /// Obligatory ё.
+    Yo,
+    /// Obligatory е.
+    Ye,
+    Ambiguous,
 }
 
 /// What is known about one letter while the spans are examined.
 struct Hit {
     target_end: usize,
+    /// The entry of the strongest claim so far.
     entry_index: usize,
-    ambiguous: bool,
+    strongest: Claim,
+    claimed_yo: bool,
+    claimed_ye: bool,
+    claimed_ambiguous: bool,
     matched: Range<usize>,
     word: Range<usize>,
 }
@@ -98,7 +167,11 @@ impl RuleBook {
 
         let mut entries = Vec::new();
         for (rule_index, rule) in rules.iter().enumerate() {
-            let parsed = parse_dictionary(rule.file, rule.contents, &morphology, !rule.proper_names, &mut warnings);
+            // The «е» dictionaries have no ё to restore: their entries claim the ё written in the words they match.
+            let needs_target = rule.kind != RuleKind::ObligatoryYe;
+            let lower_case_only = !rule.proper_names;
+            let parsed =
+                parse_dictionary(rule.file, rule.contents, &morphology, lower_case_only, needs_target, &mut warnings);
             for entry in parsed {
                 entries.push(CompiledEntry { rule_index, entry, regex: OnceCell::new() });
             }
@@ -125,17 +198,22 @@ impl RuleBook {
         self.entries.len()
     }
 
-    /// Finds the candidates of the enabled rule groups, sorted by position. `enabled_rule_ids` may also contain
-    /// [`ALL_CAPS`]`.id`. Words touching a `protected` byte range ([`crate::markup::protected_spans`]: code,
-    /// addresses, and other markup) are skipped.
+    /// The candidates of [`RuleBook::examine`] alone.
     pub fn find_candidates(
-        &self, text: &str, enabled_rule_ids: &[String], protected: &[Range<usize>],
+        &self, text: &str, enabled_ids: &[String], protected: &[Range<usize>],
     ) -> Vec<Candidate> {
+        self.examine(text, enabled_ids, protected).candidates
+    }
+
+    /// Finds the candidates of the enabled rule groups. `enabled_ids` lists the enabled rule groups and settings
+    /// ([`crate::rules::SETTINGS`]). Words touching a `protected` byte range ([`crate::markup::protected_spans`]:
+    /// code, addresses, and other markup) are skipped.
+    pub fn examine(&self, text: &str, enabled_ids: &[String], protected: &[Range<usize>]) -> Findings {
+        let is_on = |id: &str| enabled_ids.iter().any(|enabled| enabled == id);
         let mut enabled = Vec::with_capacity(self.rules.len());
         for rule in self.rules {
-            enabled.push(enabled_rule_ids.iter().any(|id| id == rule.id));
+            enabled.push(is_on(rule.id));
         }
-        let all_caps_enabled = enabled_rule_ids.iter().any(|id| id == ALL_CAPS.id);
 
         let mut is_protected = vec![false; text.len()];
         for range in protected {
@@ -145,44 +223,76 @@ impl RuleBook {
         }
 
         let lower = lowercase_same_length(text);
+        let pass = Pass {
+            text,
+            lower: &lower,
+            is_protected: &is_protected,
+            enabled: &enabled,
+            all_caps: is_on(ALL_CAPS.id),
+            check_yo: is_on(CHECK_YO.id),
+        };
         let mut hits: BTreeMap<usize, Hit> = BTreeMap::new();
+        let mut broken_words = 0;
 
-        for token in self.word.find_iter(text) {
-            let parts = hyphen_parts(token.range(), text);
-            // Every run of consecutive parts, from single parts to the whole hyphenated word.
-            for first in 0..parts.len() {
-                for last in first..parts.len() {
-                    let span = parts[first].start..parts[last].end;
-                    let original = &text[span.clone()];
-                    let lowered = &lower[span.clone()];
-                    if !lowered.contains('е') || is_protected[span.clone()].iter().any(|&flag| flag) {
-                        continue;
-                    }
-                    let in_capitals = is_in_capitals(original);
-                    if in_capitals && !all_caps_enabled {
-                        continue;
-                    }
-
-                    self.collect_hits(&self.common, lowered, text, &span, &parts, &enabled, &mut hits);
-                    if in_capitals {
-                        let title_cased = title_case_same_length(lowered);
-                        self.collect_hits(&self.proper, &title_cased, text, &span, &parts, &enabled, &mut hits);
-                        self.collect_hits(&self.proper, lowered, text, &span, &parts, &enabled, &mut hits);
-                    } else {
-                        self.collect_hits(&self.proper, original, text, &span, &parts, &enabled, &mut hits);
+        // Words separated only by a hyphen and spaces form one broken word, unless the second word is a conjunction
+        // after a hanging hyphen. If the joined word matches no entry, its pieces are examined as ordinary words.
+        let tokens: Vec<Range<usize>> = self.word.find_iter(text).map(|token| token.range()).collect();
+        let mut first = 0;
+        while first < tokens.len() {
+            let mut last = first;
+            if is_on(BROKEN_WORDS.id) {
+                while last + 1 < tokens.len()
+                    && is_break(&text[tokens[last].end..tokens[last + 1].start])
+                    && !HANGING_HYPHEN_CONJUNCTIONS.contains(&&lower[tokens[last + 1].clone()])
+                {
+                    last += 1;
+                }
+            }
+            if last == first {
+                self.examine_word(&pass, &plain_word(tokens[first].clone(), text), &mut hits);
+            } else {
+                broken_words += 1;
+                if !self.examine_word(&pass, &broken_word(&tokens[first..=last], text), &mut hits) {
+                    for token in &tokens[first..=last] {
+                        self.examine_word(&pass, &plain_word(token.clone(), text), &mut hits);
                     }
                 }
             }
+            first = last + 1;
         }
 
+        // The claims of each letter decide what becomes of it.
+        let confirm_proper = is_on(CONFIRM_PROPER.id);
         let mut candidates = Vec::with_capacity(hits.len());
         for (target_start, hit) in hits {
             let compiled = &self.entries[hit.entry_index];
+            let rule = &self.rules[compiled.rule_index];
+            let written_yo = matches!(&text[target_start..hit.target_end], "ё" | "Ё");
+            let kind = if hit.claimed_ambiguous || (hit.claimed_yo && hit.claimed_ye) {
+                RuleKind::Ambiguous
+            } else if hit.claimed_yo {
+                if written_yo {
+                    continue; // ё where an obligatory entry puts it
+                }
+                RuleKind::ObligatoryYo
+            } else if hit.claimed_ye {
+                if !written_yo {
+                    continue; // е where an «е» entry wants it
+                }
+                RuleKind::ObligatoryYe
+            } else if written_yo {
+                RuleKind::Ambiguous // misplaced: claimed by no entry, though the word is known
+            } else {
+                continue;
+            };
+            // With CONFIRM_PROPER, proper names are never changed without asking.
+            let kind = if confirm_proper && rule.proper_names { RuleKind::Ambiguous } else { kind };
+            let note = if hit.strongest == Claim::Misplaced { Some(MISPLACED_NOTE) } else { compiled.entry.note };
             candidates.push(Candidate {
                 rule_index: compiled.rule_index,
-                rule: &self.rules[compiled.rule_index],
-                kind: if hit.ambiguous { RuleKind::Ambiguous } else { RuleKind::ObligatoryYo },
-                note: compiled.entry.note,
+                rule,
+                kind,
+                note,
                 match_start: hit.matched.start,
                 match_end: hit.matched.end,
                 word_start: hit.word.start,
@@ -191,37 +301,145 @@ impl RuleBook {
                 target_end: hit.target_end,
             });
         }
-        candidates
+        Findings { candidates, broken_words }
     }
 
-    /// Runs one set on `haystack` (a form of the span with the same byte offsets) and records the letters е that the
-    /// `yoN` groups of the matching, enabled entries capture.
+    /// Examines every span of a word. Returns true if an entry matched a span that crosses a gap of a broken word.
+    fn examine_word(&self, pass: &Pass, word: &Word, hits: &mut BTreeMap<usize, Hit>) -> bool {
+        let mut recognised_across_gap = false;
+        // Every run of consecutive parts, from single parts to the whole hyphenated word.
+        for first in 0..word.parts.len() {
+            for last in first..word.parts.len() {
+                let range = word.parts[first].start..word.parts[last].end;
+                let gaps = word.gaps.iter().filter(|gap| range.start < gap.start && gap.end <= range.end).cloned();
+                let span = Span { range: range.clone(), gaps: gaps.collect() };
+                let original = span.read(pass.text);
+                let lowered = span.read(pass.lower);
+                let has_yo = lowered.contains('ё');
+                if !(lowered.contains('е') || (pass.check_yo && has_yo)) {
+                    continue;
+                }
+                if pass.is_protected[range].iter().any(|&flag| flag) {
+                    continue;
+                }
+                let in_capitals = is_in_capitals(&original);
+                if in_capitals && !pass.all_caps {
+                    continue;
+                }
+
+                // With CHECK_YO, the entries see the word with every ё read as е; the written ё are remembered.
+                let mut written_yo = Vec::new();
+                let (original, lowered) = if pass.check_yo && has_yo {
+                    for (offset, c) in original.char_indices() {
+                        if c == 'ё' || c == 'Ё' {
+                            let start = span.to_text(offset);
+                            written_yo.push(start..start + c.len_utf8());
+                        }
+                    }
+                    (ye_same_length(&original), ye_same_length(&lowered))
+                } else {
+                    (original, lowered)
+                };
+
+                let mut matched = self.collect_hits(pass, &self.common, &lowered, &span, word, &written_yo, hits);
+                if in_capitals {
+                    let title_cased = title_case_same_length(&lowered);
+                    matched |= self.collect_hits(pass, &self.proper, &title_cased, &span, word, &written_yo, hits);
+                    matched |= self.collect_hits(pass, &self.proper, &lowered, &span, word, &written_yo, hits);
+                } else {
+                    matched |= self.collect_hits(pass, &self.proper, &original, &span, word, &written_yo, hits);
+                }
+                if matched && !span.gaps.is_empty() {
+                    recognised_across_gap = true;
+                }
+            }
+        }
+        recognised_across_gap
+    }
+
+    /// Runs one set on `haystack` (the span's text in some form with the same byte offsets) and records the claims
+    /// of the matching, enabled entries. `written_yo` holds the letters ё of the span when they are being checked
+    /// (empty otherwise). Returns true if any enabled entry matched.
     #[allow(clippy::too_many_arguments)]
     fn collect_hits(
-        &self, entry_set: &EntrySet, haystack: &str, text: &str, span: &Range<usize>, parts: &[Range<usize>],
-        enabled: &[bool], hits: &mut BTreeMap<usize, Hit>,
-    ) {
+        &self, pass: &Pass, entry_set: &EntrySet, haystack: &str, span: &Span, word: &Word,
+        written_yo: &[Range<usize>], hits: &mut BTreeMap<usize, Hit>,
+    ) -> bool {
+        let mut matched_any = false;
         for position in entry_set.set.matches(haystack).iter() {
             let entry_index = entry_set.entry_indices[position];
             let compiled = &self.entries[entry_index];
-            if !enabled[compiled.rule_index] {
+            if !pass.enabled[compiled.rule_index] {
+                continue;
+            }
+            let kind = self.rules[compiled.rule_index].kind;
+            // The «е» dictionaries speak only about letters already written as ё, and only when these are checked.
+            if kind == RuleKind::ObligatoryYe && written_yo.is_empty() {
                 continue;
             }
             let regex = compiled.regex.get_or_init(|| Regex::new(&compiled.entry.pattern).ok());
             let Some(captures) = regex.as_ref().and_then(|regex| regex.captures(haystack)) else { continue };
-            let ambiguous = self.rules[compiled.rule_index].kind == RuleKind::Ambiguous;
+            matched_any = true;
 
+            if kind == RuleKind::ObligatoryYe {
+                for letter in written_yo {
+                    record_hit(hits, letter.clone(), Claim::Ye, entry_index, span.range.clone(), part_of(word, letter));
+                }
+                continue;
+            }
+
+            let claim = if kind == RuleKind::Ambiguous { Claim::Ambiguous } else { Claim::Yo };
+            let mut claimed = Vec::new();
             for number in 1..=compiled.entry.targets {
                 let Some(letter) = captures.name(&format!("yo{number}")) else { continue };
-                let target = span.start + letter.start()..span.start + letter.end();
-                // Only е is restored; a letter already written as ё is left as it is.
-                if yo_for(&text[target.clone()]).is_none() {
+                let start = span.to_text(letter.start());
+                let target = start..start + letter.len();
+                // е is restored; a written ё is examined only when the ё are being checked, otherwise left alone.
+                let written = &pass.text[target.clone()];
+                let is_ye = written == "е" || written == "Е";
+                let is_checked_yo = !written_yo.is_empty() && (written == "ё" || written == "Ё");
+                if !is_ye && !is_checked_yo {
                     continue;
                 }
-                let word = parts.iter().find(|part| part.contains(&target.start)).cloned().unwrap_or(span.clone());
-                record_hit(hits, target, entry_index, ambiguous, span.clone(), word);
+                claimed.push(target.start);
+                let part = part_of(word, &target);
+                record_hit(hits, target, claim, entry_index, span.range.clone(), part);
+            }
+            // A written ё that this entry does not put there is misplaced, unless another entry claims it.
+            for letter in written_yo {
+                if !claimed.contains(&letter.start) {
+                    let part = part_of(word, letter);
+                    record_hit(hits, letter.clone(), Claim::Misplaced, entry_index, span.range.clone(), part);
+                }
             }
         }
+        matched_any
+    }
+}
+
+impl Span {
+    /// The text of the span in `source` (the original text or a transform of it with the same byte offsets), without
+    /// the gaps of a broken word.
+    fn read(&self, source: &str) -> String {
+        let mut output = String::with_capacity(self.range.len());
+        let mut position = self.range.start;
+        for gap in &self.gaps {
+            output.push_str(&source[position..gap.start]);
+            position = gap.end;
+        }
+        output.push_str(&source[position..self.range.end]);
+        output
+    }
+
+    /// The offset in the original text of a byte offset in the span's text: each gap before it is added back.
+    fn to_text(&self, offset: usize) -> usize {
+        let mut position = self.range.start + offset;
+        for gap in &self.gaps {
+            if gap.start <= position {
+                position += gap.len();
+            }
+        }
+        position
     }
 }
 
@@ -267,25 +485,75 @@ fn new_set(patterns: Vec<String>) -> Result<RegexSet, regex::Error> {
     RegexSetBuilder::new(patterns).dfa_size_limit(SET_CACHE_BYTES).build()
 }
 
-/// Records one letter. An ambiguous entry takes precedence over an obligatory one; the longest span is kept.
+/// Records one claim on a letter. The strongest claim chooses the entry shown; the longest matched span is kept.
 fn record_hit(
-    hits: &mut BTreeMap<usize, Hit>, target: Range<usize>, entry_index: usize, ambiguous: bool,
-    matched: Range<usize>, word: Range<usize>,
+    hits: &mut BTreeMap<usize, Hit>, target: Range<usize>, claim: Claim, entry_index: usize, matched: Range<usize>,
+    word: Range<usize>,
 ) {
-    match hits.get_mut(&target.start) {
-        None => {
-            hits.insert(target.start, Hit { target_end: target.end, entry_index, ambiguous, matched, word });
+    let hit = hits.entry(target.start).or_insert(Hit {
+        target_end: target.end,
+        entry_index,
+        strongest: claim,
+        claimed_yo: false,
+        claimed_ye: false,
+        claimed_ambiguous: false,
+        matched: matched.clone(),
+        word,
+    });
+    match claim {
+        Claim::Misplaced => {}
+        Claim::Yo => hit.claimed_yo = true,
+        Claim::Ye => hit.claimed_ye = true,
+        Claim::Ambiguous => hit.claimed_ambiguous = true,
+    }
+    if claim > hit.strongest {
+        hit.strongest = claim;
+        hit.entry_index = entry_index;
+    }
+    if matched.len() > hit.matched.len() {
+        hit.matched = matched;
+    }
+}
+
+/// True for the stretch between two words that marks a broken word: an ASCII hyphen followed by one or more ordinary
+/// spaces, and nothing else (no line break, no dash).
+fn is_break(between: &str) -> bool {
+    match between.strip_prefix('-') {
+        Some(spaces) => !spaces.is_empty() && spaces.chars().all(|c| c == ' '),
+        None => false,
+    }
+}
+
+/// A word as the word pattern finds it.
+fn plain_word(token: Range<usize>, text: &str) -> Word {
+    Word { parts: hyphen_parts(token, text), gaps: Vec::new() }
+}
+
+/// Words separated by breaks, joined into one: the last part of each word and the first part of the next become a
+/// single part running across the gap.
+fn broken_word(tokens: &[Range<usize>], text: &str) -> Word {
+    let mut parts: Vec<Range<usize>> = Vec::new();
+    let mut gaps = Vec::new();
+    for (index, token) in tokens.iter().enumerate() {
+        let mut token_parts = hyphen_parts(token.clone(), text);
+        if index > 0 {
+            let previous = parts.pop().expect("a word has at least one part");
+            gaps.push(tokens[index - 1].end..token.start);
+            token_parts[0] = previous.start..token_parts[0].end;
         }
-        Some(hit) => {
-            if ambiguous && !hit.ambiguous {
-                hit.ambiguous = true;
-                hit.entry_index = entry_index;
-            }
-            if matched.len() > hit.matched.len() {
-                hit.matched = matched;
-            }
+        parts.extend(token_parts);
+    }
+    Word { parts, gaps }
+}
+
+/// The hyphen-separated part of `word` that contains `letter`: the stretch highlighted in the output.
+fn part_of(word: &Word, letter: &Range<usize>) -> Range<usize> {
+    for part in &word.parts {
+        if part.contains(&letter.start) {
+            return part.clone();
         }
     }
+    letter.clone()
 }
 
 /// The byte ranges of the hyphen-separated parts of a word.
@@ -349,12 +617,34 @@ fn title_case_same_length(lowered: &str) -> String {
     output
 }
 
-/// Returns ё of the same case as the given letter, or `None` if it is not exactly one е or Е.
-pub fn yo_for(letter: &str) -> Option<&'static str> {
+/// Reads every ё as е, keeping byte offsets (both letters take two bytes in UTF-8).
+fn ye_same_length(text: &str) -> String {
+    let mut output = String::with_capacity(text.len());
+    for c in text.chars() {
+        output.push(match c {
+            'ё' => 'е',
+            'Ё' => 'Е',
+            other => other,
+        });
+    }
+    output
+}
+
+/// ё of the same case as the given letter е, Е, ё, or Ё; any other text is returned unchanged.
+pub fn with_yo(letter: &str) -> &str {
     match letter {
-        "е" => Some("ё"),
-        "Е" => Some("Ё"),
-        _ => None,
+        "е" | "ё" => "ё",
+        "Е" | "Ё" => "Ё",
+        other => other,
+    }
+}
+
+/// е of the same case as the given letter е, Е, ё, or Ё; any other text is returned unchanged.
+pub fn with_ye(letter: &str) -> &str {
+    match letter {
+        "е" | "ё" => "е",
+        "Е" | "Ё" => "Е",
+        other => other,
     }
 }
 
@@ -367,23 +657,31 @@ mod tests {
         RuleBook::compile(test_data::RULES, test_data::MORPHOLOGY).expect("test rules must compile")
     }
 
+    /// All test rule groups and the settings that are on by default (all but CONFIRM_PROPER).
     fn all_ids() -> Vec<String> {
         let mut ids: Vec<String> = test_data::RULES.iter().map(|rule| rule.id.to_string()).collect();
-        ids.push(ALL_CAPS.id.to_string());
+        for setting in [ALL_CAPS, CHECK_YO, BROKEN_WORDS] {
+            ids.push(setting.id.to_string());
+        }
         ids
     }
 
-    /// The text with obligatory ё restored and ambiguous letters shown as «[е|ё]».
+    fn without(ids: Vec<String>, setting: &str) -> Vec<String> {
+        ids.into_iter().filter(|id| id != setting).collect()
+    }
+
+    /// The text with obligatory replacements made and ambiguous letters shown as «[е|ё]».
     fn render(book: &RuleBook, text: &str, enabled: &[String], protected: &[Range<usize>]) -> String {
         let candidates = book.find_candidates(text, enabled, protected);
         let mut output = String::new();
         let mut position = 0;
         for candidate in candidates {
             output.push_str(&text[position..candidate.target_start]);
-            let upper = &text[candidate.target_start..candidate.target_end] == "Е";
+            let letter = &text[candidate.target_start..candidate.target_end];
+            let upper = letter == "Е" || letter == "Ё";
             output.push_str(match (candidate.kind, upper) {
-                (RuleKind::ObligatoryYo, false) => "ё",
-                (RuleKind::ObligatoryYo, true) => "Ё",
+                (RuleKind::ObligatoryYo, _) => with_yo(letter),
+                (RuleKind::ObligatoryYe, _) => with_ye(letter),
                 (RuleKind::Ambiguous, false) => "[е|ё]",
                 (RuleKind::Ambiguous, true) => "[Е|Ё]",
             });
@@ -397,7 +695,7 @@ mod tests {
     fn test_rules_compile_without_warnings() {
         let book = book();
         assert!(book.warnings().is_empty(), "{:?}", book.warnings());
-        assert_eq!(book.entry_count(), 9);
+        assert_eq!(book.entry_count(), 11);
     }
 
     #[test]
@@ -442,8 +740,68 @@ mod tests {
     #[test]
     fn words_in_capitals_are_left_alone_when_the_setting_is_off() {
         let book = book();
-        let without_caps: Vec<String> = all_ids().into_iter().filter(|id| id != ALL_CAPS.id).collect();
+        let without_caps = without(all_ids(), ALL_CAPS.id);
         assert_eq!(render(&book, "САМОЛЕТ АРТЕМ самолет Артем", &without_caps, &[]), "САМОЛЕТ АРТЕМ самолёт Артём");
+    }
+
+    #[test]
+    fn letters_already_written_as_yo_are_checked() {
+        // (input, expected with CHECK_YO, expected without it)
+        let cases: &[(&str, &str, &str)] = &[
+            // Where an obligatory entry puts it, ё stays; in a word of an «е» dictionary it becomes е.
+            ("самолёт, Артёмович", "самолёт, Артёмович", "самолёт, Артёмович"),
+            ("афёра, Опёкой", "афера, Опекой", "афёра, Опёкой"),
+            // Where an ambiguous entry puts it, ё is asked about, like е; both letters of тёмён separately.
+            ("всё, Всё", "вс[е|ё], Вс[е|ё]", "всё, Всё"),
+            ("тёмён", "т[е|ё]м[е|ё]н", "тёмён"),
+            // A misplaced ё in a known word is asked about; the missing one is restored.
+            ("вёртолет", "в[е|ё]ртолёт", "вёртолет"),
+            // A word that the dictionaries do not know keeps its ё, and a word without ё is unaffected.
+            ("ёжик, самолет", "ёжик, самолёт", "ёжик, самолёт"),
+            ("ВСЁ", "ВС[Е|Ё]", "ВСЁ"),
+        ];
+        let book = book();
+        for (input, with_check, without_check) in cases {
+            assert_eq!(render(&book, input, &all_ids(), &[]), *with_check, "input: {input}");
+            assert_eq!(render(&book, input, &without(all_ids(), CHECK_YO.id), &[]), *without_check, "{input}");
+        }
+        let candidates = book.find_candidates("вёртолет", &all_ids(), &[]);
+        assert_eq!(candidates[0].note, Some(MISPLACED_NOTE));
+    }
+
+    #[test]
+    fn words_broken_by_a_hyphen_and_spaces_are_joined() {
+        // (input, expected with BROKEN_WORDS, expected without it, broken words recognised)
+        let cases: &[(&str, &str, &str, usize)] = &[
+            ("само- лет", "само- лёт", "само- лет", 1),
+            ("Верто-  летами и само- лёт", "Верто-  лётами и само- лёт", "Верто-  летами и само- лёт", 2),
+            ("Ар- тем Ар- темович", "Ар- тём Ар- тёмович", "Ар- тем Ар- темович", 2),
+            // Not a broken word: the pieces are examined as they are («все» is ambiguous).
+            ("все- и самолеты", "вс[е|ё]- и самолёты", "вс[е|ё]- и самолёты", 0),
+            // Only a hyphen and spaces join: neither a line break nor a dash.
+            ("само-\nлет, само – лет", "само-\nлет, само – лет", "само-\nлет, само – лет", 0),
+        ];
+        let book = book();
+        for (input, joined, apart, count) in cases {
+            assert_eq!(render(&book, input, &all_ids(), &[]), *joined, "input: {input}");
+            assert_eq!(render(&book, input, &without(all_ids(), BROKEN_WORDS.id), &[]), *apart, "{input}");
+            assert_eq!(book.examine(input, &all_ids(), &[]).broken_words, *count, "input: {input}");
+        }
+        // The highlighted word and the matched word run across the gap.
+        let text = "на само- лете";
+        let candidate = &book.find_candidates(text, &all_ids(), &[])[0];
+        assert_eq!(&text[candidate.word_start..candidate.word_end], "само- лете");
+        assert_eq!(&text[candidate.match_start..candidate.match_end], "само- лете");
+    }
+
+    #[test]
+    fn proper_names_can_always_be_asked_about() {
+        let book = book();
+        let mut ids = all_ids();
+        ids.push(CONFIRM_PROPER.id.to_string());
+        assert_eq!(render(&book, "Артем на самолете", &ids, &[]), "Арт[е|ё]м на самолёте");
+        // A proper name already written correctly is not asked about.
+        assert_eq!(render(&book, "Артём", &ids, &[]), "Артём");
     }
 
     #[test]
@@ -510,10 +868,10 @@ mod tests {
     }
 
     #[test]
-    fn yo_preserves_case() {
-        assert_eq!(yo_for("е"), Some("ё"));
-        assert_eq!(yo_for("Е"), Some("Ё"));
-        assert_eq!(yo_for("ё"), None);
-        assert_eq!(yo_for("e"), None); // Latin e
+    fn letters_keep_their_case() {
+        assert_eq!([with_yo("е"), with_yo("Е"), with_yo("ё"), with_yo("e")], ["ё", "Ё", "ё", "e"]); // Latin e last
+        assert_eq!([with_ye("ё"), with_ye("Ё"), with_ye("е")], ["е", "Е", "е"]);
+        assert_eq!(ye_same_length("Ёлка всё"), "Елка все");
+        assert!(is_break("- ") && is_break("-   ") && !is_break("-") && !is_break("-\n") && !is_break(" - "));
     }
 }

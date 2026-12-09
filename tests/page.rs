@@ -300,6 +300,13 @@ fn decision_buttons_stand_under_process_and_the_ready_line_is_gone() {
     let grid = actions.find(r#"class="action-grid""#).expect("no decision grid among the actions");
     assert!(process < grid, "the decision buttons must follow «Ёфицировать»");
     assert_eq!(slice(actions, r#"class="action-grid""#, "</div>").matches("<button ").count(), 6);
+    // The legend follows the buttons, with one sample for every highlight class of the output.
+    let legend = slice(actions, r#"class="legend""#, "</p>");
+    assert!(grid < actions.find(r#"class="legend""#).unwrap(), "the legend must follow the decision buttons");
+    for mark in ["automatic", "chosen-yo", "chosen-ye", "current", "pending", "skipped"] {
+        assert!(legend.contains(&format!(r#"<span class="{mark}">"#)), "the legend has no sample of {mark}");
+        assert!(read("web/app.css").contains(&format!(".{mark} ")), "app.css does not colour {mark}");
+    }
     // The former status line «Готово к работе…» is gone; readiness is announced in the journal.
     assert!(!page.contains("Готово к работе") && !read("web/app.js").contains("Готово к работе"));
 }

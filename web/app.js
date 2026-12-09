@@ -157,6 +157,9 @@ function startProcessing() {
   element('button-copy').disabled = false;
   log(t('processed', { characters: Array.from(text).length, automatic: session.automatic_count(),
                       total: session.ambiguous_total(), milliseconds }));
+  if (session.broken_words() > 0) {
+    log(t('broken-words', { count: session.broken_words() }) + t('reflower-name') + '.');
+  }
   render();
 }
 
@@ -193,8 +196,9 @@ function render() {
   finishLogged = finished;
 }
 
-// The summary: the question about the current word, or the final counts; then the rules that have put ё so far, each
-// with its description as a tooltip. Built from text nodes only, never from HTML strings.
+// The summary: the question about the current word, or the final counts; then the rules that have changed letters so
+// far, each with its description as a tooltip; then, if words broken by a hyphen and a space were found, a link to the
+// reflower, which removes such breaks. Built from text nodes only, never from HTML strings.
 function renderSummary(finished) {
   const state = document.createElement('p');
   state.textContent = finished
@@ -219,6 +223,16 @@ function renderSummary(finished) {
     applied.append('.');
   }
   element('report').replaceChildren(state, applied);
+
+  const brokenWords = session.broken_words();
+  if (brokenWords > 0) {
+    const hint = document.createElement('p');
+    const link = document.createElement('a');
+    link.href = t('reflower-href');
+    link.textContent = t('reflower-name');
+    hint.append(t('broken-words', { count: brokenWords }), link, '.');
+    element('report').append(hint);
+  }
 }
 
 main();

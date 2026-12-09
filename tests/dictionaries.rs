@@ -2,8 +2,8 @@
 //! restored, flagged, or left alone as they should be. The unit tests of the engine use a small fixed rule table;
 //! these cases follow the dictionaries and are the place for regression examples of dictionary errors.
 
-use yoprst::engine::RuleBook;
-use yoprst::rules::{RuleKind, ALL_CAPS, RULES};
+use yoprst::engine::{with_ye, with_yo, RuleBook};
+use yoprst::rules::{RuleKind, ALL_CAPS, BROKEN_WORDS, CHECK_YO, CONFIRM_PROPER, RULES, SETTINGS};
 
 /// The rule book is compiled once for all tests of this file (it takes a second or two in a debug build).
 fn book() -> &'static RuleBook {
@@ -14,22 +14,32 @@ fn book() -> &'static RuleBook {
     BOOK.with(|book| *book)
 }
 
+/// All rule groups and the settings that are on by default, as on a freshly opened page.
 fn all_ids() -> Vec<String> {
     let mut ids: Vec<String> = RULES.iter().map(|rule| rule.id.to_string()).collect();
-    ids.push(ALL_CAPS.id.to_string());
+    for setting in SETTINGS {
+        if setting.enabled_by_default {
+            ids.push(setting.id.to_string());
+        }
+    }
     ids
 }
 
-/// The text with obligatory ё restored and ambiguous letters shown as «[е|ё]».
+fn without(setting: &str) -> Vec<String> {
+    all_ids().into_iter().filter(|id| id != setting).collect()
+}
+
+/// The text with obligatory replacements made and ambiguous letters shown as «[е|ё]».
 fn render(text: &str, enabled: &[String]) -> String {
     let mut output = String::new();
     let mut position = 0;
     for candidate in book().find_candidates(text, enabled, &[]) {
         output.push_str(&text[position..candidate.target_start]);
-        let upper = &text[candidate.target_start..candidate.target_end] == "Е";
+        let letter = &text[candidate.target_start..candidate.target_end];
+        let upper = letter == "Е" || letter == "Ё";
         output.push_str(match (candidate.kind, upper) {
-            (RuleKind::ObligatoryYo, false) => "ё",
-            (RuleKind::ObligatoryYo, true) => "Ё",
+            (RuleKind::ObligatoryYo, _) => with_yo(letter),
+            (RuleKind::ObligatoryYe, _) => with_ye(letter),
             (RuleKind::Ambiguous, false) => "[е|ё]",
             (RuleKind::Ambiguous, true) => "[Е|Ё]",
         });
@@ -124,19 +134,65 @@ fn regressions_of_dictionary_errors() {
 
 #[test]
 fn words_in_capitals() {
-    let without_caps: Vec<String> = all_ids().into_iter().filter(|id| id != ALL_CAPS.id).collect();
+    let without_caps = without(ALL_CAPS.id);
     // (input, expected with the setting on, expected with it off)
     let cases: &[(&str, &str, &str)] = &[
-        ("ЕМЕЛЬЯН ПУГАЧЕВ УСТРОИЛ БУНТ.", "ЕМЕЛЬЯН ПУГАЧЁВ УСТРОИЛ БУНТ.", "ЕМЕЛЬЯН ПУГАЧЕВ УСТРОИЛ БУНТ."),
+        // «Пугач[её]в» stands among the ambiguous proper names: asked about in capitals as well.
+        ("ЕМЕЛЬЯН ПУГАЧЕВ УСТРОИЛ БУНТ.", "ЕМЕЛЬЯН ПУГАЧ[Е|Ё]В УСТРОИЛ БУНТ.", "ЕМЕЛЬЯН ПУГАЧЕВ УСТРОИЛ БУНТ."),
         ("ВЕРТОЛЕТ АРТЕМА", "ВЕРТОЛЁТ АРТЁМА", "ВЕРТОЛЕТ АРТЕМА"),
         ("ПУГАЧЕВЩИНА", "ПУГАЧЁВЩИНА", "ПУГАЧЕВЩИНА"),
         // Words not in capitals are processed either way.
-        ("Пугачев и вертолет", "Пугачёв и вертолёт", "Пугачёв и вертолёт"),
+        ("Пугачев и вертолет", "Пугач[е|ё]в и вертолёт", "Пугач[е|ё]в и вертолёт"),
     ];
     for (input, with_setting, without_setting) in cases {
         assert_eq!(render(input, &all_ids()), *with_setting, "input: {input}");
         assert_eq!(render(input, &without_caps), *without_setting, "input without the setting: {input}");
     }
+}
+
+#[test]
+fn letters_already_written_as_yo() {
+    // (input, expected with the check, expected without it)
+    let cases: &[(&str, &str, &str)] = &[
+        // The «е» dictionaries: a written ё becomes е.
+        ("афёра, опёка, гренадёр", "афера, опека, гренадер", "афёра, опёка, гренадёр"),
+        // Correct ё stays; a missing one is restored either way.
+        ("ещё вертолёт, ещё вертолет", "ещё вертолёт, ещё вертолёт", "ещё вертолёт, ещё вертолёт"),
+        // An ambiguous word already written with ё is asked about.
+        ("мёл", "м[е|ё]л", "мёл"),
+        // A misplaced ё in a known word.
+        ("вёртолет", "в[е|ё]ртолёт", "вёртолет"),
+    ];
+    for (input, with_check, without_check) in cases {
+        assert_eq!(render(input, &all_ids()), *with_check, "input: {input}");
+        assert_eq!(render(input, &without(CHECK_YO.id)), *without_check, "input without the check: {input}");
+    }
+}
+
+#[test]
+fn words_broken_by_a_hyphen_and_a_space() {
+    // (input, expected with the setting, expected without it, recognised broken words)
+    let cases: &[(&str, &str, &str, usize)] = &[
+        ("Верто- лет и само- лет", "Верто- лёт и само- лёт", "Верто- лет и само- лет", 2),
+        // Not in the dictionaries, but a broken word all the same: the interface suggests the reflower.
+        ("перене- сённый вертолёт", "перене- сённый вертолёт", "перене- сённый вертолёт", 1),
+        // A hanging hyphen before a conjunction is no break.
+        ("двух- и трёхэтажный", "двух- и трёхэтажный", "двух- и трёхэтажный", 0),
+        ("верто- лёт", "верто- лёт", "верто- лёт", 1),
+    ];
+    for (input, joined, apart, count) in cases {
+        assert_eq!(render(input, &all_ids()), *joined, "input: {input}");
+        assert_eq!(render(input, &without(BROKEN_WORDS.id)), *apart, "input without the setting: {input}");
+        assert_eq!(book().examine(input, &all_ids(), &[]).broken_words, *count, "input: {input}");
+    }
+}
+
+#[test]
+fn proper_names_can_be_confirmed() {
+    let mut ids = all_ids();
+    ids.push(CONFIRM_PROPER.id.to_string());
+    assert_eq!(render("Артем сел в вертолет", &ids), "Арт[е|ё]м с[е|ё]л в вертолёт");
+    assert_eq!(render("Артем сел в вертолет", &all_ids()), "Артём с[е|ё]л в вертолёт");
 }
 
 #[test]

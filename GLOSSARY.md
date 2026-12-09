@@ -15,7 +15,7 @@ obligatory and an ambiguous entry alike is ambiguous.
 
 **Target group** — a numbered named group `(?P<yoN>[её])` made from each ё (and each manual `[её]`) of an entry.
 
-**Target letter** — the е/Е captured by a target group; the only kind of character the engine changes.
+**Target letter** — the е, Е, ё, or Ё captured by a target group; the only kind of character the engine changes.
 
 **Span** — a word (letters joined by single hyphens) or a run of its hyphen-separated parts; the unit an entry must
 match whole.
@@ -31,6 +31,31 @@ discarded. Plain text has none.
 
 **Obligatory ё** — rule kind `ObligatoryYo`: the ё spelling is the only correct one; applied without asking.
 
+**Obligatory е** — rule kind `ObligatoryYe` (`dict-ye.txt`, `dict-proper-ye.txt`): a word written with е, never ё
+(афера, гренадер); a written ё in it becomes е without asking, only with the check of written ё.
+
+**Check of written ё** — setting «Проверять имеющиеся «ё»» (`CHECK_YO`, on by default): letters already written as ё
+are examined as well; a correct one is left alone, one in an «е» word is replaced, one in an ambiguous word is asked
+about, and a misplaced one is asked about.
+
+**Claim** — what one matching entry says about one letter: ё, е, either (ambiguous), or that a written ё is misplaced.
+The claims of all entries on a letter decide its candidate kind (`engine::Claim`).
+
+**Misplaced ё** — a written ё in a word that the dictionaries know only with ё elsewhere («вёртолет»); asked about with
+a note.
+
+**Broken word** — a word split by a hyphen and one or more spaces («перене- сённый»), left by a removed line break.
+With the setting «Слова с переносом» (`BROKEN_WORDS`, on by default) it is examined as one word, and the summary
+suggests the reflower.
+
+**Confirmation of proper names** — setting «Спрашивать об именах собственных» (`CONFIRM_PROPER`, off by default):
+every letter that a proper-name dictionary would change is asked about instead.
+
+**Setting** — an option switched like a rule group, whose id the engine reads among the enabled ones (`rules::SETTINGS`).
+
+**Legend** (легенда) — the line under the decision buttons that shows a sample of each annotation colour and its
+meaning.
+
 **Ambiguous case** — rule kind `Ambiguous`: both е and ё produce real words (все/всё); the user decides.
 
 **Session** — one processing run started by «Ёфицировать»: the candidates, their decisions, and the undo history.
@@ -39,7 +64,7 @@ discarded. Plain text has none.
 
 **Current candidate** — the first pending candidate, about which the user is being asked.
 
-**Grouping key** — rule group, lower-cased matched span, and position of the letter in it; candidates with equal keys
+**Grouping key** — rule group, lower-cased matched span read with е for ё, and position of the letter in it; candidates with equal keys
 are treated alike by «Всегда Е/Ё».
 
 **Segment** — a stretch of output text with a display mark (`plain`, `automatic`, `chosen-yo`, `chosen-ye`, `pending`,
@@ -48,8 +73,8 @@ are treated alike by «Всегда Е/Ё».
 **Ambiguity mode** — interface option: «Спрашивать» (ask about each ambiguous case) or «Оставлять Е» (leave е and
 only highlight).
 
-**Summary** (сводка) — the block under the buttons: the current question, or the final counts, and the rules that have
-put ё so far with their counts (`Session::applied_by_rule`).
+**Summary** (сводка) — the block under the buttons: the current question, or the final counts, the rules that have
+changed letters so far with their counts (`Session::applied_by_rule`), and the reflower hint if broken words were found.
 
 **Journal** (журнал) — the timestamped log at the foot of the page (shared `journal.js`): loading, processing, copying,
 and their timings; never the text itself.

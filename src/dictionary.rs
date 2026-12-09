@@ -69,9 +69,11 @@ impl Morphology {
 
 /// Parses one stem dictionary. `file` is used in warnings only. When `lower_case_only` is set (dictionaries of
 /// common words, which the engine matches against lower-cased words), an upper-case letter in a stem is reported,
-/// since such a stem could never match.
+/// since such a stem could never match. When `needs_target` is set (the ё dictionaries), a line with neither ё nor
+/// [её] is reported; the «е» dictionaries (афера, опека) consist of such lines and do not set it.
 pub fn parse_dictionary(
-    file: &str, text: &'static str, morphology: &Morphology, lower_case_only: bool, warnings: &mut Vec<String>,
+    file: &str, text: &'static str, morphology: &Morphology, lower_case_only: bool, needs_target: bool,
+    warnings: &mut Vec<String>,
 ) -> Vec<Entry> {
     let mut entries = Vec::new();
     for (index, raw) in text.lines().enumerate() {
@@ -101,7 +103,7 @@ pub fn parse_dictionary(
         };
 
         let (pattern, targets) = build_pattern(stem, ending);
-        if targets == 0 {
+        if targets == 0 && needs_target {
             warnings.push(format!("{file}:{line}: ни «ё», ни «[её]» — нечего восстанавливать: «{source}»"));
             continue;
         }
@@ -272,7 +274,7 @@ mod tests {
             сам[- ]шёст\n";
         let mut warnings = Vec::new();
         let morphology = Morphology::parse(MORPHOLOGY, &mut Vec::new());
-        let entries = parse_dictionary("test.txt", DICTIONARY, &morphology, true, &mut warnings);
+        let entries = parse_dictionary("test.txt", DICTIONARY, &morphology, true, true, &mut warnings);
 
         let summary: Vec<(usize, &str, Option<&str>, usize)> =
             entries.iter().map(|entry| (entry.line, entry.source, entry.note, entry.targets)).collect();
@@ -292,8 +294,17 @@ mod tests {
     fn upper_case_is_reported_only_in_common_dictionaries() {
         let morphology = Morphology::parse(MORPHOLOGY, &mut Vec::new());
         let mut warnings = Vec::new();
-        assert!(parse_dictionary("common", "Артём\n", &morphology, true, &mut warnings).is_empty());
+        assert!(parse_dictionary("common", "Артём\n", &morphology, true, true, &mut warnings).is_empty());
         assert_eq!(warnings.len(), 1);
-        assert_eq!(parse_dictionary("proper", "Артём\n", &morphology, false, &mut warnings).len(), 1);
+        assert_eq!(parse_dictionary("proper", "Артём\n", &morphology, false, true, &mut warnings).len(), 1);
+    }
+
+    #[test]
+    fn ye_dictionaries_need_no_target() {
+        let morphology = Morphology::parse(MORPHOLOGY, &mut Vec::new());
+        let mut warnings = Vec::new();
+        let entries = parse_dictionary("dict-ye.txt", "опек\nгренадер\n", &morphology, true, false, &mut warnings);
+        assert_eq!(entries.len(), 2);
+        assert!(warnings.is_empty(), "{warnings:?}");
     }
 }

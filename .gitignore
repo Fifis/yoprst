@@ -30,6 +30,7 @@ VGIV.md
 /dictionary/zaliznyak/zalizniak*
 /dictionary/zaliznyak/*.tsv
 /dictionary/yox*.txt
+/dictionary/rumorphs
 
 /dist/
 

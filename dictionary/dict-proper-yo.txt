@@ -23,18 +23,15 @@
 Дём	n_d1_p_1a
 Ерём	n_d1_p_1a
 Лёх	n_d1_p_3a
+Лён	n_d1_p_2a
 Монтескьё
-Могилёв	n_fam_ovevin
 Могилёв	n_topo_ov
-Ноздрёв	n_fam_ovevin
-Пугачёв	n_fam_ovevin
 Пустёр	n_d1_p_3*a_ok
 Семён	n_d2_p_1a
 Семёнов	n_fam_ovevin
 Семён	n_pat_ov
 Семён	n_pat_f
 Сём	n_d1_p_1a
-Шигалёв	n_fam_ovevin
 
 # Местоимённые склонения
 алёшин	pn_1a_in
@@ -76,8 +73,10 @@
 Будённовск	n_d2_p_3a
 Буре	n_d1_f_6b
 Вере	n_d1_f_6b
+Дёрпфельд	n_d2_m_1a
 Зу	n_d1_f_6b
 Кашкадар	n_d1_f_6*b
+Кёнигсберг	n_d2_m_3a
 Олен	n_d2_m_3*b_yok
 Орёл
 Псёл

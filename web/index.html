@@ -78,6 +78,16 @@
         <button id="button-undo" type="button" disabled>{{decide.undo}}</button>
         <button id="button-abort" type="button" disabled>{{decide.abort}}</button>
       </div>
+      <!-- What the colours of the output mean, as in SchiK; one sample per segment mark of the engine. -->
+      <p class="legend">
+        {{legend.label}}
+        <span class="automatic">{{legend.automatic}}</span>
+        <span class="chosen-yo">{{legend.chosen-yo}}</span>
+        <span class="chosen-ye">{{legend.chosen-ye}}</span>
+        <span class="current">{{legend.current}}</span>
+        <span class="pending">{{legend.pending}}</span>
+        <span class="skipped">{{legend.skipped}}</span>
+      </p>
     </div>
 
     <!-- Summary of the session: the word being asked about, or the final counts; then the rules that put ё. -->
