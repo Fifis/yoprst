@@ -31,6 +31,8 @@ VGIV.md
 /dictionary/zaliznyak/*.tsv
 /dictionary/yox*.txt
 /dictionary/rumorphs
+/dictionary/threeway*.tsv
+/dictionary/*.R
 
 /dist/
 
