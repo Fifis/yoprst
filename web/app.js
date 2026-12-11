@@ -89,7 +89,7 @@ function wireButtons() {
   element('button-copy').addEventListener('click', async () => {
     if (!session) return;
     try {
-      await navigator.clipboard.writeText(session.output_text());
+      await navigator.clipboard.writeText(session.output_text(outputFormat()));
       log(t('copied'));
     } catch {
       log(t('copy-failed'));
@@ -108,12 +108,17 @@ function wireButtons() {
   element('input-text').addEventListener('input', markStale);
   element('options').addEventListener('change', markStale);
 
-  // Ё restoration converts nothing between formats, so choosing a format on either side chooses it on both.
-  const formatChoices = document.querySelectorAll('input[name="input-format"], input[name="output-format"]');
-  for (const choice of formatChoices) {
+  // Unlike the options, a format change updates the output at once. A new input format changes what is markup, so
+  // the text is processed afresh (if there is any); a new output format only converts the result, keeping the
+  // decisions made so far (src/formats.rs).
+  for (const choice of document.querySelectorAll('input[name="input-format"]')) {
     choice.addEventListener('change', () => {
-      for (const other of formatChoices) other.checked = other.value === choice.value;
-      markStale();
+      if (element('input-text').value !== '') startProcessing();
+    });
+  }
+  for (const choice of document.querySelectorAll('input[name="output-format"]')) {
+    choice.addEventListener('change', () => {
+      if (session) render();
     });
   }
 
@@ -143,7 +148,8 @@ function startProcessing() {
   const enabledRuleIds = [...element('rule-options').querySelectorAll('input[type=checkbox]:checked')]
     .map((checkbox) => checkbox.value);
   const askAboutAmbiguous = document.querySelector('input[name=ambiguity-mode]:checked').value === 'ask';
-  // In Markdown, code, addresses, reference labels, and tags keep their letters (src/markup.rs).
+  // Markup keeps its letters: in Markdown code, addresses, reference labels, and tags; in HTML tags and entities;
+  // in LaTeX commands, formulae, verbatim text, and comments (src/markup.rs).
   const format = document.querySelector('input[name="input-format"]:checked').value;
 
   if (session) session.free();  // release the previous run's memory in the WebAssembly heap
@@ -163,13 +169,18 @@ function startProcessing() {
   render();
 }
 
-// Rebuilds the output pane from the session's segments and updates the buttons and the summary.
+// The output format chosen on the page; the result is converted to it whenever it is shown or copied.
+function outputFormat() {
+  return document.querySelector('input[name="output-format"]:checked').value;
+}
+
+// Rebuilds the output pane from the session's segments, in the output format, and updates the buttons and the summary.
 function render() {
   const output = element('output-text');
   output.replaceChildren();
   let currentSpan = null;
 
-  for (const segment of session.segments()) {
+  for (const segment of session.segments(outputFormat())) {
     if (segment.mark === 'plain') {
       output.append(segment.text);
     } else {

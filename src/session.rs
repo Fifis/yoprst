@@ -338,6 +338,27 @@ mod tests {
         assert_eq!(plain.output_text(), "Все `все` [самолёты](https://все.рф/самолёты)\n\n    все самолёты\n");
     }
 
+    /// HTML and LaTeX markup keep their letters; prose between it is restored. Converted segment by segment, as the
+    /// page shows them, the output reads as the whole output converted at once.
+    #[test]
+    fn html_and_latex_markup_keep_their_letters() {
+        use crate::formats::{convert, convert_pieces};
+        let (book, ids) = (book(), all_ids());
+        let html = "<p title=\"самолеты\">Самолеты&nbsp;летят</p><!-- самолеты -->\n";
+        let session = Session::start(html, &book, &ids, false, Format::Html);
+        assert_eq!(session.output_text(), "<p title=\"самолеты\">Самолёты&nbsp;летят</p><!-- самолеты -->\n");
+        let latex = "\\documentclass{article}\n\\begin{document}\nСамолеты \\verb|самолеты| --- $самолеты$.\n\
+                     \\end{document}\n";
+        let session = Session::start(latex, &book, &ids, false, Format::Latex);
+        let output = session.output_text();
+        assert!(output.contains("\nСамолёты \\verb|самолеты| --- $самолеты$.\n"), "{output}");
+        let texts: Vec<String> = session.segments().into_iter().map(|segment| segment.text).collect();
+        assert!(texts.len() > 1);
+        for to in [Format::Plain, Format::Html] {
+            assert_eq!(convert_pieces(&texts, Format::Latex, to).concat(), convert(&output, Format::Latex, to));
+        }
+    }
+
     #[test]
     fn obligatory_rules_apply_immediately() {
         let session = start(SAMPLE, true);

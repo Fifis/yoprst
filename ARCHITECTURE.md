@@ -9,7 +9,8 @@ compiled from Rust. Nothing runs on the server; no text leaves the browser.
 |---|---|
 | `src/rules.rs` | Linguistic data: the rule groups (`RULES`), one per stem dictionary of `dictionary/` embedded with `include_str!` (id, title, hover description, kind, proper names or not, default state); the settings (`SETTINGS`: check of written ё `CHECK_YO`, broken words `BROKEN_WORDS`, confirmation of proper names `CONFIRM_PROPER`, words in capitals `ALL_CAPS`), switched like rule groups; `morphology.tsv` as `MORPHOLOGY`; a small rule table for unit tests. |
 | `src/dictionary.rs` | Parses `morphology.tsv` and the stem dictionaries (`stem⇥code⇥note`, comments, blank lines), glues stem and ending, turns each ё and each manual `[её]` into `(?P<yoN>[её])`, other groups into `(?:…)`, and anchors `^(?:…)$`. Malformed lines become warnings. |
-| `src/markup.rs` | The page's `Format` (plain text or Markdown) and `protected_spans`: in Markdown, front matter, fenced and indented code, code spans, link destinations, autolinks and bare addresses, reference and footnote labels, and HTML tags. |
+| `src/formats.rs` | The four formats (plain text, Markdown, HTML, LaTeX): `markup_spans` of HTML and LaTeX, and the conversion of the result between formats (`convert`, `convert_pieces`). Shared verbatim with the reflower, adapted from ШиК. |
+| `src/markup.rs` | The page's `Format` (from `formats`) and `protected_spans`: in HTML and LaTeX those of `formats::markup_spans`; in Markdown, front matter, fenced and indented code, code spans, link destinations, autolinks and bare addresses, reference and footnote labels, and HTML tags. |
 | `src/engine.rs` | Compiles the entries once (`RuleBook::compile_all`) into two `RegexSet`s, common words and proper names; individual regexes are compiled lazily. `RuleBook::examine` cuts the text into words and their hyphen-separated runs (joining words broken by a hyphen and spaces), matches common words in lower case and proper names as written (words in capitals also title-cased and lower-cased; with the check of written ё also read with е), collects the claims of the entries on each letter е or ё outside the protected spans, and resolves them into one candidate per letter (`ObligatoryYo`, `ObligatoryYe`, or `Ambiguous`), with the number of broken words; `find_candidates` returns the candidates alone. |
 | `src/session.rs` | Interactive resolution: decisions per candidate, «Всегда …» grouping, undo, abort, plain-text output, annotated segments. |
 | `src/web.rs` | `wasm-bindgen` façade (`WebEngine`, `WebSession`); compiled only for `wasm32`. No linguistic logic. |
@@ -19,7 +20,7 @@ compiled from Rust. Nothing runs on the server; no text leaves the browser.
 | `web/shared/`, `tools/shared/` | Files common to the triad, copied from `reconciler/shared/` by `sync-shared.sh`: dark theme `triad.css`, `.htaccess` (MIME type, caching, language redirect of the bare address), `wasm-ready.js` (waits for Trunk's loader), `i18n.js` (messages, language links), build-stamp hook with the page generator `localise.py` (Google Analytics in release builds), shared release procedure. Not edited here. |
 | `Trunk.toml`, `deploy.sh` | Trunk builds `dist/` (pinned `wasm-bindgen` and `wasm-opt`, content hashes); `deploy.sh` runs the shared procedure: tests, `trunk build --release`, SFTP mirror with `lftp`. |
 
-Dependencies point strictly downwards: `web` → `session` → `engine` → `dictionary`, `rules`, with `session` also using `markup`. Everything except `web` is plain
+Dependencies point strictly downwards: `web` → `session` → `engine` → `dictionary`, `rules`, with `session` also using `markup`, which uses `formats`; `web` converts the output through `formats`. Everything except `web` is plain
 native Rust and is tested with `cargo test`.
 
 ## Rule format
@@ -41,17 +42,18 @@ in the word is *misplaced*. A letter with an ambiguous claim, or with claims for
    the six rule groups and the four settings; the journal records the loading time and lists the skipped
    dictionary lines (`engine.warnings()`).
 2. «Ёфицировать» or Ctrl+Enter in the input: `app.js` reads the input text, the checked rule ids, the ambiguity mode, and
-   the format, and calls `engine.process(...)`, which returns a `WebSession`. The input and output format radios move
-   together, since ё restoration converts nothing between formats.
+   the input format, and calls `engine.process(...)`, which returns a `WebSession`. A change of the input format
+   processes afresh at once (if there is text); a change of the output format only redraws.
 3. `Session::start` asks `markup::protected_spans` what the format protects, then obtains sorted `Candidate`s, one
    per letter, from the engine outside those spans, marks obligatory ones `Automatic`
    and ambiguous ones `Pending` (or `Skipped` if asking is disabled).
 4. Each decision button calls one session method; every action is recorded for «Отменить последнюю».
-5. After every action `app.js` calls `session.segments()` and redraws the output pane; each segment's mark is used as
+5. After every action `app.js` calls `session.segments(outputFormat)`, which converts each segment to the output
+   format, and redraws the output pane; each segment's mark is used as
    its CSS class; a word with several ambiguous letters is cut so that each letter keeps its mark. The summary shows the current question or the final counts, then `session.applied_by_rule()`: how
    many letters each rule has changed so far, and, if `session.broken_words()` is not zero, a link to the reflower.
    The legend under the decision buttons names each annotation colour. Copying (a selection, or the whole result by «Копировать») yields plain text.
-6. Edits of the input and option changes never recompute: they mark the output stale until the next «Ёфицировать».
+6. Edits of the input and option changes (other than the formats) never recompute: they mark the output stale until the next «Ёфицировать».
 
 ## Known limitations
 

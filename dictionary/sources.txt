@@ -1,0 +1,5 @@
+Данные	Источник
+Данные «Грамматического словаря» А. А. Зализняка	https://github.com/gramdict/zalizniak-2010
+Словарь лексем и слов с морфемной разметкой	https://cmc-msu-ai.github.io/NLPDatasets/
+Страницы русскоязычного раздела Викисловаря	https://kaikki.org/ruwiktionary/raw-wiktextract-data.jsonl.gz
+

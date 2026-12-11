@@ -5,6 +5,7 @@
 //! one [`WebEngine`] at start-up and one [`WebSession`] per press of the process button.
 
 use crate::engine::RuleBook;
+use crate::formats::{convert, convert_pieces};
 use crate::markup::Format;
 use crate::rules::{RuleKind, SETTINGS};
 use crate::session::{Letter, Mark, Scope, Session};
@@ -91,20 +92,24 @@ impl WebEngine {
         self.book.entry_count()
     }
 
-    /// Starts a new session on `text` with the given rules enabled; `format` is the page's format choice
-    /// ("plain" or "markdown").
+    /// Starts a new session on `text` with the given rules enabled; `format` is the page's input format ("plain",
+    /// "markdown", "html", or "latex").
     pub fn process(
         &self, text: &str, enabled_rule_ids: Vec<String>, ask_about_ambiguous: bool, format: &str,
     ) -> WebSession {
         let format = Format::from_name(format);
-        WebSession { session: Session::start(text, &self.book, &enabled_rule_ids, ask_about_ambiguous, format) }
+        let session = Session::start(text, &self.book, &enabled_rule_ids, ask_about_ambiguous, format);
+        WebSession { session, format }
     }
 }
 
-/// One processing run; each method corresponds to a button or to a piece of displayed status.
+/// One processing run; each method corresponds to a button or to a piece of displayed status. The output is written
+/// in the input format `format` and converted to the output format the page names when it asks for it, so that a
+/// change of the output format keeps the decisions made so far.
 #[wasm_bindgen]
 pub struct WebSession {
     session: Session,
+    format: Format,
 }
 
 #[wasm_bindgen]
@@ -171,8 +176,9 @@ impl WebSession {
         self.session.broken_words()
     }
 
-    pub fn output_text(&self) -> String {
-        self.session.output_text()
+    /// The whole result as plain text in `output_format`, for the copy button.
+    pub fn output_text(&self, output_format: &str) -> String {
+        convert(&self.session.output_text(), self.format, Format::from_name(output_format))
     }
 
     /// The rules that have changed letters in the output so far, in the order of the rule table.
@@ -184,9 +190,13 @@ impl WebSession {
         tallies
     }
 
-    pub fn segments(&self) -> Vec<SegmentView> {
+    /// The result as coloured segments in `output_format`, each converted on its own (see `convert_pieces`).
+    pub fn segments(&self, output_format: &str) -> Vec<SegmentView> {
+        let segments = self.session.segments();
+        let texts: Vec<String> = segments.iter().map(|segment| segment.text.clone()).collect();
+        let texts = convert_pieces(&texts, self.format, Format::from_name(output_format));
         let mut views = Vec::new();
-        for segment in self.session.segments() {
+        for (segment, text) in segments.into_iter().zip(texts) {
             let mark = match segment.mark {
                 Mark::Plain => "plain",
                 Mark::Automatic => "automatic",
@@ -196,7 +206,7 @@ impl WebSession {
                 Mark::Current => "current",
                 Mark::Skipped => "skipped",
             };
-            views.push(SegmentView { text: segment.text, mark: mark.to_string() });
+            views.push(SegmentView { text, mark: mark.to_string() });
         }
         views
     }

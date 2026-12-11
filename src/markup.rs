@@ -5,7 +5,9 @@
 //! front matter, fenced and indented code, code spans, link and image destinations, autolinks and bare web
 //! addresses, reference labels and definitions, footnote labels, and HTML tags. Headings, emphasis, lists,
 //! quotations, and tables are prose whose markup characters ё restoration never alters, so they need no protection;
-//! nor does a backtick, which is never changed.
+//! nor does a backtick, which is never changed. In HTML and LaTeX the spans are those of
+//! [`crate::formats::markup_spans`]: tags, comments, scripts, styles, and entities; escapes, verbatim text, formulae,
+//! comments, and command names.
 //!
 //! [`crate::engine::RuleBook::find_candidates`] treats the spans as already claimed, so a rule matching inside one,
 //! or across its edge, is discarded and the letter stays as written.
@@ -14,29 +16,15 @@ use regex::Regex;
 use std::ops::Range;
 use std::sync::LazyLock;
 
-/// The format of the text being processed, as chosen on the page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Format {
-    Plain,
-    Markdown,
-}
-
-impl Format {
-    /// The format named by a radio value of the page. The page offers only these names; anything else is treated as
-    /// plain text, which protects nothing and so loses nothing of the input.
-    pub fn from_name(name: &str) -> Format {
-        match name {
-            "markdown" => Format::Markdown,
-            _ => Format::Plain,
-        }
-    }
-}
+/// The format of the text being processed, as chosen on the page; shared with the conversion of the output.
+pub use crate::formats::Format;
 
 /// The byte ranges of `text` in which ё restoration must change nothing, in order of discovery (they may overlap).
 pub fn protected_spans(text: &str, format: Format) -> Vec<Range<usize>> {
     match format {
         Format::Plain => Vec::new(),
         Format::Markdown => markdown_spans(text),
+        Format::Html | Format::Latex => crate::formats::markup_spans(text, format),
     }
 }
 
@@ -188,6 +176,19 @@ mod tests {
         assert_eq!(Format::from_name("markdown"), Format::Markdown);
         assert_eq!(Format::from_name("plain"), Format::Plain);
         assert_eq!(Format::from_name("unknown"), Format::Plain);
+    }
+
+    /// HTML and LaTeX protect their markup, never the prose between it.
+    #[test]
+    fn html_and_latex_protect_their_markup() {
+        let pieces = |text, format| -> Vec<&str> {
+            protected_spans(text, format).into_iter().map(|span| &text[span]).collect()
+        };
+        let html = "<p title=\"Все\">Все&nbsp;пришли</p><!-- все --><script>var все;</script>";
+        assert_eq!(pieces(html, Format::Html), ["<p title=\"Все\">", "&nbsp;", "</p>", "<!-- все -->",
+            "<script>var все;</script>"]);
+        let latex = "Все \\textbf{все} $все$ \\verb|все| % все\n";
+        assert_eq!(pieces(latex, Format::Latex), ["\\textbf", "$все$", "\\verb|все|", "% все"]);
     }
 
     #[test]

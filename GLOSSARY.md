@@ -26,8 +26,15 @@ match whole.
 **Candidate** — one target letter found in the text, with its rule group, kind, entry note, matched span, and word.
 
 **Protected span** — a stretch of the text that keeps its letters whatever the rules say (`markup::protected_spans`):
-in Markdown, code, addresses, reference labels, and HTML tags. A rule match inside one, or across its edge, is
-discarded. Plain text has none.
+in Markdown, code, addresses, reference labels, and HTML tags; in HTML, tags, comments, scripts, styles, and entities;
+in LaTeX, escapes, commands, formulae, verbatim text, and comments (`formats::markup_spans`). A rule match inside one,
+or across its edge, is discarded. Plain text has none.
+
+**Format conversion** — `formats::convert`, shared with the reflower: the text is processed in its input format and
+the result converted to the output format; the output pane converts each segment on its own (`convert_pieces`), so
+that a change of the output format keeps the session's decisions. A change of the input format processes afresh.
+In every case, the same format included, «…» is written as «...», or as `\ldots{}` in LaTeX, except inside web
+addresses and LaTeX verbatim text, formulae, and comments.
 
 **Obligatory ё** — rule kind `ObligatoryYo`: the ё spelling is the only correct one; applied without asking.
 
@@ -80,7 +87,7 @@ changed letters so far with their counts (`Session::applied_by_rule`), and the r
 and their timings; never the text itself.
 
 **Stale output** — an output dimmed because the input or an option has changed since «Ёфицировать»; nothing is
-recomputed until the button is pressed again.
+recomputed until the button is pressed again. A change of a format radio is the exception: it processes or redraws at once.
 
 **Language page** — `yoprst-<locale>.html`, the whole tool with its interface in one locale (ru, uk, en, fr), generated
 at build time from `web/index.html` and the catalogues in `web/i18n/`. The text processed is Russian in every one.

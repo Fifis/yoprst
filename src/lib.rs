@@ -4,6 +4,8 @@
 //!
 //! * [`rules`]   — linguistic data: the rule groups (one per embedded dictionary) and the declension endings;
 //! * [`dictionary`] — parses the dictionaries and glues stems to endings, making numbered ё groups;
+//! * [`formats`] — the four formats of the page (plain text, Markdown, HTML, LaTeX): their markup and the conversion
+//!   of the result between them, shared with the reflower;
 //! * [`markup`]  — the spans of a text's markup (Markdown code, addresses, tags) that must stay untouched;
 //! * [`engine`]  — compiles the patterns once and finds candidate letters in a text, word by word, outside those
 //!   spans;
@@ -14,6 +16,7 @@
 
 pub mod dictionary;
 pub mod engine;
+pub mod formats;
 pub mod markup;
 pub mod rules;
 pub mod session;
