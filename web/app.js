@@ -91,6 +91,14 @@ function wireButtons() {
     try {
       await navigator.clipboard.writeText(session.output_text(outputFormat()));
       log(t('copied'));
+      // For a second the button says «Copied» in the accent colour and takes no click (triad.css, .copied).
+      const button = element('button-copy');
+      button.disabled = true;
+      button.classList.add('copied');
+      setTimeout(() => {
+        button.classList.remove('copied');
+        button.disabled = !session;
+      }, 1000);
     } catch {
       log(t('copy-failed'));
     }

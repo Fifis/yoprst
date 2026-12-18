@@ -1,7 +1,7 @@
-# Check if the declension keys of ../morphology.tsv exist in Zaliznyak's «Грамматический словарь» (2010)
+# Check if the declension keys of ../morphology.tsv exist in Zaliznyak's digital dictionary
 # Output: notation-audit.tsv (one row per key) and notation-examples.tsv (one row per example word of a key).
 
-# Step 1. Download the dictionary from GitHub, unpack it here, and delete the archive
+# Download the dictionary from GitHub, unpack it here, and delete the archive
 download.file("https://github.com/gramdict/zalizniak-2010/archive/refs/heads/master.tar.gz", "zalizniak.tar.gz")
 untar("zalizniak.tar.gz")
 unlink("zalizniak.tar.gz")
@@ -21,12 +21,12 @@ articles <- gsub("_", "", articles)  # underscores only mark italics and bold
 # words, it is also written without stress marks (U+0300, U+0301), with ё as one letter, and in lower case.
 headword <- sub(" .*$", "", articles)
 headword <- sub("^[0-9,-]+/", "", headword)
-lemma <- gsub("[\u0300\u0301]", "", headword)
-lemma <- gsub("\u0435\u0308", "ё", lemma)
+lemma <- gsub("[\u0300\u0301]", "", headword)  # Removing stress marks
+lemma <- gsub("\u0435\u0308", "ё", lemma)  # е + combining diaeresis
 lemma <- tolower(lemma)
 
-# Step 3. Find every «grammatical symbol + index» pair in the articles, e.g. «ж 1d, ё», «нсв 8b/b (-г-), ё»,
-# «п <мс 1a>». An article may have several (subarticles, a paradigm in angle brackets such as «мо <жо 1a>»; plural-only
+# Find every `grammatical symbol + index` pair in the articles, e.g. «ж 1d, ё», «нсв 8b/b (-г-), ё»,
+# «п <мс 1a>». An article may have several ones (subarticles, a paradigm in angle brackets such as «мо <жо 1a>»; plural-only
 # nouns always give theirs in brackets: «волосёнки мн. <ж 3*a>»). A parallel index, «опёнок м, 3°a//3*a», stands for two
 # pairs, «м 3°a» and «м 3*a»: the symbol is written out again before the search.
 #   symbol: мо, жо, со, м, ж, с (nouns), ф. (surname), п (adjective), мс (pronoun), св, нсв (verb);
@@ -44,6 +44,7 @@ pair.pattern <- paste0(symbol.pattern, ",? (?:нп )?",
                        "(?: \\(-[а-я]+-\\))?(?:, ё)?(?:, ?§ ?[0-9]+)?")
 pairs <- regmatches(indexed, gregexpr(pair.pattern, indexed, perl = TRUE))
 count <- lengths(pairs)
+table(count)
 zaliznyak <- data.frame(article = rep(seq_along(articles), count), pair = unlist(pairs))
 zaliznyak$scope <- scope[zaliznyak$article]
 
@@ -55,7 +56,7 @@ zaliznyak$symbol[zaliznyak$symbol %in% c("св", "нсв")] <- "гл"
 zaliznyak$index <- sub("^[^ ]+,? (нп )?", "", zaliznyak$pair)
 zaliznyak$index <- sub(" \\(-[а-я]+-\\)", "", zaliznyak$index)
 
-# Step 4. Read my keys. The prefix of a key tells where to look in Zaliznyak's dictionary: which file (common or
+# Step 4. Read the Yoprst keys. The prefix of a key tells where to look in Zaliznyak's dictionary: which file (common or
 # proper names) and which symbol. Proper names are compared regardless of gender; plural-only nouns of the first
 # declension with the feminine paradigm that Zaliznyak gives them; participles with adjectives, since Zaliznyak gives
 # them no articles of their own and they decline like adjectives.
@@ -98,7 +99,7 @@ for (i in seq_len(nrow(keys))) {
   }
 }
 
-# Step 6. Check the example words of each key: is the word a headword, and does its article carry the key's index?
+# Check the example words of each key: is the word a headword, and does its article carry the key's index?
 # Forms that are not headwords («звёзды») and parts of words split off by «|» are reported as not found.
 examples <- data.frame()
 for (i in seq_len(nrow(keys))) {
@@ -120,7 +121,7 @@ for (i in seq_len(nrow(keys))) {
   }
 }
 
-# Step 7. Write the tables, print a summary, and delete the downloaded dictionary.
+# Write the tables, print a summary
 write.table(audit, "notation-audit.tsv", sep = "\t", quote = FALSE, row.names = FALSE, na = "")
 write.table(examples, "notation-examples.tsv", sep = "\t", quote = FALSE, row.names = FALSE)
 # unlink("zalizniak-2010-master", recursive = TRUE)

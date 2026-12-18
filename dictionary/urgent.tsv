@@ -1,0 +1,66 @@
+kind	lemma	stem	checked	pilot	pilot.reason
+disagreement	лишённый	лишённ	adj_1*a/b②, ё	p_p_1*a/b②, ё	verified
+disagreement	натёртый	натёрт	adj_1a	p_p_1a	verified
+disagreement	отречённый	отречённ	adj_1*a①	p_p_1*a①	decision: collides with отреченный, отреченное, отреченная, отреченные, отреченного, отреченной, отреченных, отреченному, отреченным, отреченную
+disagreement	протёртый	протёрт	adj_1a	p_p_1a	verified
+disagreement	стёртый	стёрт	adj_1a	p_p_1a	verified
+disagreement	тёртый	тёрт	adj_1a	p_p_1a	verified
+disagreement	трёхбалльный	трёхбалльн	adj_1*a_soft	adj_1*a	probable: found in RuMorphs only (ё read as е) | probable: key chosen by the RuMorphs class and suffix
+disagreement	трёхзальный	трёхзальн	adj_1*a_soft	adj_1*a	probable: found in RuMorphs only (ё read as е)
+disagreement	трёхпольный	трёхпольн	adj_1*a_soft	adj_1*a	probable: key chosen by the RuMorphs class and suffix
+disagreement	трёхствольный	трёхствольн	adj_1*a_soft	adj_1*a	probable: found in RuMorphs only (ё read as е) | probable: key chosen by the RuMorphs class and suffix
+disagreement	удивлённый	удивлённ	adj_1*a①	p_p_1*a①	decision: collides with удивлено, удивлена, удивлены
+disagreement	шёлкокрутильный	шёлкокрутильн	adj_1*a_soft	adj_1*a	probable: found in RuMorphs only (ё read as е)
+disagreement	шёлкопрядильный	шёлкопрядильн	adj_1*a_soft	adj_1*a	probable: key chosen by the RuMorphs class and suffix
+missing	бобыль	бобыль	n_d2_m_2b		no pending form has this lemma
+missing	вовлечься	вовле	v_8b/b, ё_k		decision: no key explains the forms
+missing	галдеж	галдеж	n_d2_m_4b, ё		decision: no key explains the forms
+missing	дождь	дождь	n_d2_m_2b		no pending form has this lemma
+missing	журавль	журавль	n_d2_m_2b		no pending form has this lemma
+missing	завлечься	завле	v_8b/b, ё_k		decision: no key explains the forms
+missing	задёрганный	задёрганн	adj_1*a①, §9_both		decision: several keys explain the forms
+missing	задёшево	задёшев	adv		decision: no local key for the index
+missing	затёк	затёк	n_d2_m_3a		no pending form has this lemma
+missing	извлечься	извле	v_8b/b, ё_k		decision: no key explains the forms
+missing	изъёрзать	изъёрза	v_1a		decision: no key explains the forms
+missing	изъёрзаться	изъёрза	v_1a		decision: no key explains the forms
+missing	искушённый	искушённ	adj_1*a/b②, ё		decision: no key explains the forms
+missing	истёртый	истёрт	adj_1a		no pending form has this lemma
+missing	картеж	картеж	n_d2_m_4b, ё		decision: no key explains the forms
+missing	линь	линь	n_d2_m_2b		no pending form has this lemma
+missing	манный	манн	adj_1*a		no pending form has this lemma
+missing	мудрёный	мудрён	adj_1a		decision: no key explains the forms
+missing	непринуждённый	непринуждённ	adj_1*a①		decision: no key explains the forms
+missing	огрёбки	огрёбк	n_d1_pl_3*a_ok		decision: no key explains the forms
+missing	околёсная	околёсн	adj_1a		decision: no key explains the forms
+missing	осуждённый	осуждённ	adj_1a		decision: no key explains the forms
+missing	отвлечься	отвле	v_8b/b, ё_k		decision: no key explains the forms
+missing	отрёпки	отрёпк	n_d1_pl_3*a_ok		decision: no key explains the forms
+missing	оттёк	оттёк	n_d2_m_3a		no pending form has this lemma
+missing	перченый	перчен	adj_1a, §7		no pending form has this lemma
+missing	повлечься	повле	v_8b/b, ё_k		decision: no key explains the forms
+missing	поддёрнуть	поддёрну	v_3a		decision: no key explains the forms
+missing	полуотворённый	полуотворённ	adj_1*a/b②, ё		decision: no local key for the index
+missing	поразвлечься	поразвле	v_8b/b, ё_k		decision: no key explains the forms
+missing	поселённый	поселённ	adj_1*a		decision: no key explains the forms
+missing	потёртый	потёрт	adj_1a		no pending form has this lemma
+missing	почесть	почесть	n_d3_f_8a		decision: no local key for the index
+missing	припёка	припёк	n_d1_f_3a		no pending form has this lemma
+missing	притёртый	притёрт	adj_1a		no pending form has this lemma
+missing	продёргать	продёрга	v_1a		decision: no key explains the forms
+missing	развлечься	развле	v_8b/b, ё_k		decision: no key explains the forms
+missing	раздёргать	раздёрга	v_1a		decision: no key explains the forms
+missing	расфранчённый	расфранчённ	adj_1*a/b②, ё		no pending form has this lemma
+missing	рубль	рубль	n_d2_m_2b		no pending form has this lemma
+missing	сёмужий	сёмужий	adj_6*a		decision: no key explains the forms
+missing	сеченый	сечен	adj_1a, §7		no pending form has this lemma
+missing	смётки	смётк	n_d1_pl_3*a_ok		no pending form has this lemma
+missing	совершенный	совершенн	adj_1*a		decision: no key explains the forms
+missing	совлечься	совле	v_8b/b, ё_k		decision: no key explains the forms
+missing	соподчинённый	соподчинённ	adj_1*a/b②, ё		no pending form has this lemma
+missing	терпеж	терпеж	n_d2_m_4b, ё		decision: no key explains the forms
+missing	холостёжь	холостёжь	n_d3_f_8a		decision: no key explains the forms
+missing	царёв	царёв	pn_1a_ov		decision: no key explains the forms
+missing	шёлкопрядильня	шёлкопрядильн	n_d1_f_2*a		decision: no key explains the forms
+missing	шрёдер	шрёдер	n_d2_m_1a		no pending form has this lemma
+missing	ядренеть	ядрене	v_1a		no pending form has this lemma

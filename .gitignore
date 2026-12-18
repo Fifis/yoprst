@@ -33,6 +33,9 @@ VGIV.md
 /dictionary/rumorphs
 /dictionary/threeway*.tsv
 /dictionary/*.R
+/dictionary/checks/
+
+.Rhistory
 
 /dist/
 

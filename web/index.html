@@ -10,13 +10,15 @@
        hook) writes yoprst-<locale>.html from it, filling each placeholder from web/i18n/<locale>.json, and turns
        index.html into the International page. See reconciler/UNIFY.md §5.2–5.3.
        Trunk directives (see Trunk.toml): compile the crate one level up to WebAssembly, shrink it with wasm-opt -Oz,
-       and append its loader to the page; bundle the shared theme, the application stylesheet, and the favicon with
+       and append its loader to the page; bundle the shared theme and the application stylesheet with
        content hashes;
        copy the scripts, the Apache settings, and the sample text unchanged. -->
   <link data-trunk rel="rust" href="../Cargo.toml" data-wasm-opt="z">
   <link data-trunk rel="css" href="shared/triad.css">
   <link data-trunk rel="css" href="app.css">
-  <link data-trunk rel="icon" href="favicon.svg">
+  <link data-trunk rel="copy-file" href="shared/rafflesia-flower-ustrazhoper.png" data-target-path="shared">
+  <link data-trunk rel="copy-file" href="shared/schik-paragraph-exclamation-guillemet.png" data-target-path="shared">
+  <link data-trunk rel="copy-file" href="shared/hedgehog-with-a-toilet-brush.png" data-target-path="shared">
   <link data-trunk rel="copy-file" href="shared/.htaccess">
   <link data-trunk rel="copy-file" href="shared/wasm-ready.js" data-target-path="shared">
   <link data-trunk rel="copy-file" href="shared/journal.js" data-target-path="shared">
@@ -30,6 +32,7 @@
 <body>
   <header class="app-header">
     <h1>{{app.name}} <small>{{tagline}} · {{tagline.browser}}</small></h1>
+    {{@triad}}
     {{@locales}}
   </header>
   <noscript><p>{{noscript}}</p></noscript>
@@ -55,7 +58,7 @@
     </section>
     <section class="pane pane-output">
       <div class="pane-header"><span>{{pane.output}}</span>
-        <button id="button-copy" type="button" class="with-icon" disabled title="{{copy.title}}"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5.75" y="5.75" width="8.5" height="8.5" rx="1.5"/><path d="M10.25 4V2.75a1 1 0 0 0-1-1h-6.5a1 1 0 0 0-1 1v6.5a1 1 0 0 0 1 1H4"/></svg> {{copy}}</button></div>
+        <button id="button-copy" type="button" class="with-icon" disabled title="{{copy.title}}"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5.75" y="5.75" width="8.5" height="8.5" rx="1.5"/><path d="M10.25 4V2.75a1 1 0 0 0-1-1h-6.5a1 1 0 0 0-1 1v6.5a1 1 0 0 0 1 1H4"/></svg> <span class="copy-label"><span>{{copy}}</span><span>{{copied}}</span></span></button></div>
       <div id="output-text" class="pane-text" lang="ru" role="region" aria-label="{{pane.output}}" tabindex="0"></div>
       <fieldset class="formats">
         <legend>{{formats.output}}</legend>
