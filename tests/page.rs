@@ -392,6 +392,8 @@ fn generated_pages_carry_the_indexing_metadata() {
         assert!(html.contains("<section class=\"about\"") && !html.contains("rel=\"icon\""), "{file}: about or icon");
         assert_eq!(between(&html, "<div class=\"triad\">", "</div>").matches("<img ").count(), 3, "{file}: logos");
         let about = between(&html, "<section class=\"about\"", "</section>");
+        let github = r#"<a href="https://github.com/Fifis/yoprst/">GitHub</a>"#;
+        assert!(about.contains(github), "{file}: GitHub is no link to the repository");
         for sibling in ["reflower", "schik"] {
             let page = if *locale == "int" { String::new() } else { format!("{sibling}-{locale}.html") };
             assert!(html.contains(&format!("href=\"../{sibling}/{page}\"")), "{file}: no link to {sibling}");
