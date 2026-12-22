@@ -7,6 +7,7 @@
 
 import { connectLocaleLinks, t } from './shared/i18n.js';
 import { createJournal } from './shared/journal.js';
+import { linkScrolling } from './shared/scroll.js';
 import { wasmReady } from './shared/wasm-ready.js';
 
 // Messages come from the page's own catalogue (web/i18n/<locale>.json, keys msg.*, embedded at build time); the
@@ -15,6 +16,8 @@ const element = (id) => document.getElementById(id);
 const log = createJournal(element('log'));
 // A text carried over from another language page is restored before anything else happens.
 connectLocaleLinks(element('input-text'));
+// The input and output scroll together; the output is the input with some letters changed, so in proportion.
+const scrolling = linkScrolling(element('input-text'), element('output-text'));
 
 let engine = null;              // WebEngine: compiled rules, created once
 let session = null;             // WebSession: the current processing run
@@ -199,7 +202,10 @@ function render() {
       if (segment.mark === 'current') currentSpan = span;
     }
   }
+  // The word awaiting a decision is brought into view, and the input follows it; otherwise the output is brought to
+  // the place of the input in view.
   if (currentSpan) currentSpan.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  else scrolling.align();
 
   const finished = session.is_finished();
   for (const id of ['button-replace-ye', 'button-replace-yo', 'button-always-ye', 'button-always-yo',
