@@ -74,8 +74,8 @@ pub struct Session {
 
 impl Session {
     /// Finds the candidates in `text` and applies the obligatory ones.
-    /// If `ask_about_ambiguous` is false, ambiguous candidates are left as written and only highlighted. The
-    /// `format` decides which markup is left untouched ([`crate::markup::protected_spans`]).
+    /// If `ask_about_ambiguous` is false, ambiguous candidates are left as written and only highlighted. Markup, as
+    /// `format` defines it, and words with a stress mark are left untouched ([`crate::markup::protected_spans`]).
     pub fn start(
         text: &str, book: &RuleBook, enabled_rule_ids: &[String], ask_about_ambiguous: bool, format: Format,
     ) -> Session {
@@ -356,6 +356,26 @@ mod tests {
         assert!(texts.len() > 1);
         for to in [Format::Plain, Format::Html] {
             assert_eq!(convert_pieces(&texts, Format::Latex, to).concat(), convert(&output, Format::Latex, to));
+        }
+    }
+
+    /// A word with a stress mark is neither changed nor asked about, however the format writes the mark. The marks
+    /// stand where the letters before them alone would match an entry. Words without a mark are treated as usual, and
+    /// so is the unmarked part of a hyphenated word.
+    #[test]
+    fn words_with_a_stress_mark_keep_their_letters() {
+        let (book, ids) = (book(), all_ids());
+        let cases = [
+            (Format::Plain, "самолета́, все́, верто- лета́"),
+            (Format::Markdown, "**самолета́**, самолета&#769;"),
+            (Format::Html, "<b>самолета&#x301;</b>, самолет&aacute;"),
+            (Format::Latex, r"\emph{самолет\'{а}}, самолет\'а, самолет{\'а}"),
+        ];
+        for (format, stressed) in cases {
+            let text = format!("{stressed}, самолет-разве́дчик, все");
+            let session = Session::start(&text, &book, &ids, true, format);
+            assert_eq!(session.output_text(), format!("{stressed}, самолёт-разве́дчик, все"));
+            assert_eq!((session.automatic_count(), session.ambiguous_total(), session.broken_words()), (1, 1, 0));
         }
     }
 

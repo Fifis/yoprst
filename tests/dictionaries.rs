@@ -3,6 +3,7 @@
 //! these cases follow the dictionaries and are the place for regression examples of dictionary errors.
 
 use yoprst::engine::{with_ye, with_yo, RuleBook};
+use yoprst::markup::{protected_spans, Format};
 use yoprst::rules::{RuleKind, ALL_CAPS, BROKEN_WORDS, CHECK_YO, CONFIRM_PROPER, RULES, SETTINGS};
 
 /// The rule book is compiled once for all tests of this file (it takes a second or two in a debug build).
@@ -29,11 +30,12 @@ fn without(setting: &str) -> Vec<String> {
     all_ids().into_iter().filter(|id| id != setting).collect()
 }
 
-/// The text with obligatory replacements made and ambiguous letters shown as «[е|ё]».
+/// The text with obligatory replacements made and ambiguous letters shown as «[е|ё]»; as on the page, protected words
+/// (in plain text, those with a stress mark) are left alone.
 fn render(text: &str, enabled: &[String]) -> String {
     let mut output = String::new();
     let mut position = 0;
-    for candidate in book().find_candidates(text, enabled, &[]) {
+    for candidate in book().find_candidates(text, enabled, &protected_spans(text, Format::Plain)) {
         output.push_str(&text[position..candidate.target_start]);
         let letter = &text[candidate.target_start..candidate.target_end];
         let upper = letter == "Е" || letter == "Ё";
@@ -70,20 +72,24 @@ fn representative_words() {
         ("ВЕРТКИЙ", "ВЁРТКИЙ"),
         ("перевертыш", "перевёртыш"),
         ("по-самолетному", "по-самолётному"),
-        ("кик-боксер", "кик-боксёр"),
         ("в-четвертых", "в-четвёртых"),
         // ё supplied by the ending of the declension type.
         ("сбережешь", "сбережёшь"),
         ("сберег", "сберёг"),
         ("возбужденный", "возбуждённый"),
-        ("версты", "вёрсты"),
+        ("верстам", "вёрстам"),
+        // Ordinary words of yox.txt that both old lists lacked (F033).
+        ("определенностью, корчевщика, схлебанный", "определённостью, корчёвщика, схлёбанный"),
+        ("клеванное, клеван, оленек, оленька", "клёванное, клёван, оленёк, оленька"),
+        ("Вышний Волочек, из Волочка", "Вышний Волочёк, из Волочка"),
         // Already correct, or no ё in the form: unchanged.
         ("вертолёт сбережёшь", "вертолёт сбережёшь"),
         ("бережно", "бережно"),
-        ("ведро", "ведро"),
+        ("бедро", "бедро"),
         // Ambiguous: flagged, not changed.
         ("берег", "бер[е|ё]г"),
         ("маркер", "марк[е|ё]р"),
+        ("кик-боксер", "кик-бокс[е|ё]р"),
         ("передохнем", "передохн[е|ё]м"),
         ("темен", "т[е|ё]м[е|ё]н"),
         // Proper names: case-sensitive.
@@ -92,7 +98,7 @@ fn representative_words() {
         ("артема", "артема"),
         // The owner's sample sentences (dictionary/test.txt).
         ("Пчелы летали над елкой, а Артем смотрел на вертолет и бережно нес ведро.",
-         "Пчёлы летали над ёлкой, а Артём смотрел на вертолёт и бережно нёс ведро."),
+         "Пч[е|ё]лы летали над ёлкой, а Артём смотрел на вертолёт и бережно нёс в[е|ё]дро."),
         ("Он берег берег, следил за его чистотой, выгребал мусор из песка.",
          "Он бер[е|ё]г бер[е|ё]г, следил за его чистотой, выгребал мусор из песка."),
     ];
@@ -121,15 +127,205 @@ fn regressions_of_dictionary_errors() {
         ("по селам и селах", "по сёлам и сёлах"),
         ("селами, селу", "сёлами, селу"),
         // Keys renamed after Zaliznyak (F017): an unknown key would skip the line with a warning and lose the word.
-        ("ноздрей, соплей", "ноздрёй, соплёй"),
+        ("ноздрею, соплею", "ноздрёю, соплёю"),
         ("легонький", "лёгонький"),
         ("перелетный", "перелётный"),
-        ("блекнуть, поблекнуть", "блёкнуть, поблёкнуть"),
+        ("блекнуть, поблекнуть", "бл[е|ё]кнуть, побл[е|ё]кнуть"),
         ("причесанный, отвлеченный", "причёсанный, отвлечённый"),
     ];
     for (input, expected) in cases {
         assert_eq!(render(input, &all_ids()), *expected, "input: {input}");
     }
+}
+
+#[test]
+fn words_of_the_2026_list() {
+    // (input, expected rendering); the list is «Новый список (2026)» of the dictionaries (F030).
+    let cases: &[(&str, &str)] = &[
+        // Nouns, adjectives, and verbs of the types added to morphology.tsv, with ё in the ending or beside it.
+        ("днем, ремнем, свекор, деготь, желудь, чаев", "днём, ремнём, свёкор, дёготь, жёлудь, чаёв"),
+        ("теплый, черный, трехлетний, далекий", "тёплый, чёрный, трёхлетний, далёкий"),
+        ("несет, вез, метет, грёб, печет", "несёт, вёз, метёт, грёб, печёт"),
+        ("учтет, сотрет, умрет, бьет, поет, дает", "учтёт, сотрёт, умрёт, бьёт, поёт, даёт"),
+        ("возьмет, начнет, живет, стрижет, жует", "возьмёт, начнёт, живёт, стрижёт, жуёт"),
+        // Compounds with «трёх-» and prefixes joined in one line.
+        ("трехъязычный, трехколесный", "трёхъязычный, трёхколёсный"),
+        // Their counterparts with «четырёх-», also after tens, before hundreds, and with a second ё (F032).
+        ("четырехугольник, четырехэтажному", "четырёхугольник, четырёхэтажному"),
+        ("двадцатичетырехлетний, четырехсотлетию", "двадцатичетырёхлетний, четырёхсотлетию"),
+        ("трехсотый, четырехсотой, трехсотлетие", "трёхсотый, четырёхсотой, трёхсотлетие"),
+        ("Четырехзвездочный, ЧЕТЫРЕХКОЛЕСНЫЙ", "Четырёхзвёздочный, ЧЕТЫРЁХКОЛЁСНЫЙ"),
+        ("четырехсотрублевая, четырехпролетный", "четырёхсотрублёвая, четырёхпролётный"),
+        ("четырехзамещенный, четырехзамещено", "четырёхзамещённый, четырёхзамещено"),
+        ("четырехэтажек, четырехклинок, четырехлеток", "четырёхэтажек, четырёхклинок, четырёхлеток"),
+        // A formation for one occasion is left to the search for parts of words.
+        ("четырехэкранный", "четырехэкранный"),
+        ("перенес, превознес, соотнес", "перенёс, превознёс, соотнёс"),
+        // The unstressed ending of the names of type 2a (the ё of the stem is asked about since F035: «лень», «Лель»).
+        ("Леней, Лелей", "Л[е|ё]ней, Л[е|ё]лей"),
+        // Parts of hyphenated words and well-known names that a short stem might claim.
+        ("хай-тек, прет-а-порте, Гебекли-Тепе", "хай-тек, прет-а-порте, Гебекли-Тепе"),
+        ("Тер-Петросян, Лев Толстой, Белла", "Тер-Петросян, Лев Толстой, Белла"),
+        ("о Белле, о Бёлля", "о Б[е|ё]лле, о Бёлля"),
+        // Surnames that coincide with a new common word are asked about when capitalised.
+        ("Теплых, Лосев, Кениг, Теткин", "Т[е|ё]плых, Лос[е|ё]в, К[е|ё]ниг, Т[е|ё]ткин"),
+        ("теплых дней", "тёплых дней"),
+        // Words of the Wiktionary that were missing altogether (F035): stems, prefixes, compounds, and names.
+        ("коаленок, киноприемам, пневмоподъемник, сухпаек", "коалёнок, киноприёмам, пневмоподъёмник, сухпаёк"),
+        ("пленкообразующий, трехслоен, разъемище", "плёнкообразующий, трёхслоен, разъёмище"),
+        ("екарный, ешкин, артемовчанин", "ёкарный, ёшкин, артёмовчанин"),
+        ("Йенчепинг, Геппинген, Тоехаси, Расемон", "Йёнчёпинг, Гёппинген, Тоёхаси, Расёмон"),
+        // Single forms that the types lacked: imperatives in -мте, gerunds in -вши, comparatives in -ей.
+        ("начнемте, пойдемте, дернувши", "начнёмте, пойдёмте, дёрнувши"),
+        ("осведомленней, просвещеннее", "осведомлённей, просвещённее"),
+    ];
+    for (input, expected) in cases {
+        assert_eq!(render(input, &all_ids()), *expected, "input: {input}");
+    }
+}
+
+#[test]
+fn ambiguous_forms_of_full_paradigms() {
+    // (input, expected rendering). An obligatory entry carries its full type after Zaliznyak («о?бер⇥v_8b/b, ё_g»); the
+    // forms that are also another word stand in the ambiguous dictionaries, and the engine lets those prevail (F031).
+    let cases: &[(&str, &str)] = &[
+        // Frequent words with both readings.
+        ("Все пассажиры самолета на месте. Все готово.", "Вс[е|ё] пассажиры самолёта на месте. Вс[е|ё] готово."),
+        ("версты, ноздрей, полет, лет", "в[е|ё]рсты, ноздр[е|ё]й, пол[е|ё]т, л[е|ё]т"),
+        ("ведро, ведер", "в[е|ё]дро, вёдер"),
+        ("утро вечера мудренее", "утро вечера мудр[е|ё]нее"),
+        // The reading with ё is rare here, but it exists: by the owner's decision, these are always asked about.
+        ("перед, лет, самое, далеко", "пер[е|ё]д, л[е|ё]т, само[е|ё], дал[е|ё]ко"),
+        ("Небо, Умел, Пахнет", "Н[е|ё]бо, Ум[е|ё]л, Пахн[е|ё]т"),
+        // Verbs: the colliding form is asked about, the rest of the paradigm is certain.
+        ("берет, берешь, берем", "бер[е|ё]т, берёшь, берём"),
+        ("запрет, запрешь, запрем", "запр[е|ё]т, запрёшь, запрём"),
+        ("оберег, обережешь", "обер[е|ё]г, обережёшь"),
+        ("шлем, шлешь, шлет", "шл[е|ё]м, шлёшь, шлёт"),
+        // Nouns: plural against genitive singular, ending against ending.
+        ("звезды, звездам, звезд", "зв[е|ё]зды, звёздам, звёзд"),
+        ("ружье, ружьем", "ружь[е|ё], ружьём"),
+        ("гребнем, гребнет", "гребн[е|ё]м, гребнёт"),
+        // Two permissible variants: every form is asked about.
+        ("маневр, маневров", "ман[е|ё]вр, ман[е|ё]вров"),
+        // One letter is doubtful, another in the same word is not: an obligatory entry supplies the latter.
+        ("желтощекий, трехведерная", "ж[е|ё]лтощёкий, трёхв[е|ё]д[е|ё]рная"),
+        ("четырехведерный, четырехвесельный", "четырёхв[е|ё]д[е|ё]рный, четырёхв[е|ё]сельный"),
+        // «сём» of «сей», «усёнки» of «усы», «пеклёванный» of «пеклевать», against «сема», «усенок», an adjective.
+        ("о сем, усенками, пеклеванную", "о с[е|ё]м, ус[е|ё]нками, пекл[е|ё]ванную"),
+        ("усенка, усенков", "усенка, усенков"),
+        // With a capital it may be «О́ленек» of «О́ленька»; the village, matched as a whole word, stays certain.
+        ("Оленек, оленек, Усть-Оленек", "Олен[е|ё]к, оленёк, Усть-Оленёк"),
+        // «Чёркать» and «черкать» are equal variants (F034), but their passive participle has ё in either case.
+        ("исчеркать, начеркал, черкающий", "исч[е|ё]ркать, нач[е|ё]ркал, ч[е|ё]ркающий"),
+        ("черкание, исчерканный, черкнуть", "ч[е|ё]ркание, исчёрканный, черкнуть"),
+        // The comparative of «ядрёный» looks like the imperative of «ядренеть», but only in this form.
+        ("ядреней, ядренее, ядренейте", "ядр[е|ё]ней, ядрёнее, ядренейте"),
+        // Only the listed forms are asked about: «стрёмит» is slang, but nobody doubts «стремится».
+        ("стремит, стремится", "стр[е|ё]мит, стремится"),
+        // Twins found by taking the dots off the words of the Wiktionary (F035): other words, …
+        ("тех, причем, своем, лес, королева", "т[е|ё]х, прич[е|ё]м, сво[е|ё]м, л[е|ё]с, корол[е|ё]ва"),
+        ("Серена, Тед, Негош", "Сер[е|ё]на, Т[е|ё]д, Н[е|ё]гош"),
+        // … variants of the same word, …
+        ("акушерка, вахтер, комбайнерша", "акуш[е|ё]рка, вахт[е|ё]р, комбайн[е|ё]рша"),
+        ("засеченный, рассеченный, взрыкнет", "засеч[е|ё]нный, рассечённый, взрыкн[е|ё]т"),
+        // … or one form of another word: «неизменен» belongs to «неизменный» as well as to «неизменённый».
+        ("неизмененный, неизменен, неизменный", "неизменённый, неизмен[е|ё]н, неизменный"),
+        // Capitalised, these may be forms of names («Семённа», «Чёрч», «Лёвка»); in lower case there is nothing to ask.
+        ("Семенной, Черчу, Левкой", "Сем[е|ё]нной, Ч[е|ё]рчу, Л[е|ё]вкой"),
+        ("семенной, черчу, левкой", "семенной, черчу, левкой"),
+    ];
+    for (input, expected) in cases {
+        assert_eq!(render(input, &all_ids()), *expected, "input: {input}");
+    }
+}
+
+#[test]
+fn corrected_types_of_older_entries() {
+    // (input, expected rendering): words that a wrong type or prefix used to spoil (F031).
+    let cases: &[(&str, &str)] = &[
+        ("подземный, наземный, чернозёмный", "подземный, наземный, чернозёмный"),
+        ("отрежет, отречется", "отрежет, отречётся"),
+        ("чертеж, чертежа", "чертёж, чертежа"),
+        ("летнее, летный, вертолетный", "летнее, л[е|ё]тный, вертолётный"),
+        ("сожжена, зажжены, сожженный", "сожжена, зажжены, сожжённый"),
+        ("рассмеется, смеет", "рассмеётся, смеет"),
+        // «переплётен» of one entry and «переплетён» of another used to be added up to «переплётён».
+        ("переплетен, переплетный, наметен", "переплетён, переплётный, наметён"),
+        // Real words lost with those corrections: a comparative and the first part of a compound (F032).
+        ("мимолетнее, двулетней", "мимолётнее, двулетней"),
+        ("переплетно-брошюровочный", "переплётно-брошюровочный"),
+        // Genitives that look like comparatives in -ей, and short forms without any comparative (F035).
+        ("четвертей, шерстей, печеней, жеребей", "четвертей, шерстей, печеней, жеребей"),
+        ("сам-четверт, вишнево-синий, червлена", "сам-четвёрт, вишнёво-синий, червлёна"),
+        // Prefixes that made participles or past forms with a wrong ё.
+        ("выкорчеван, выметан, подметен, остережена", "выкорчеван, выметан, подметён, остережена"),
+        ("поналег, приотлег, наслег", "поналёг, приотлёг, наслег"),
+        ("найденный, обретший, дешевейший", "найденный, обретший, дешевейший"),
+    ];
+    for (input, expected) in cases {
+        assert_eq!(render(input, &all_ids()), *expected, "input: {input}");
+    }
+}
+
+#[test]
+fn surnames_and_their_adjectives() {
+    // (input, expected rendering)
+    let cases: &[(&str, &str)] = &[
+        ("Курышев и курышевский", "Курыш[е|ё]в и курыш[е|ё]вский"),
+        ("Озерников, Белозеров, белозеровская", "Оз[е|ё]рников, Белоз[е|ё]ров, белоз[е|ё]ровская"),
+        // Some adjectives are certain although the surname is not.
+        ("Хрущев, хрущевский", "Хрущ[е|ё]в, хрущёвский"),
+        // Capitalised, it may be the surname; in lower case it is the plural of «ёршик».
+        ("Ершиков, ершиков", "[Е|Ё]ршиков, ёршиков"),
+        ("Недешевой, недешевой", "Нед[е|ё]ш[е|ё]вой, недешёвой"),
+        // Names spelt with е are out of reach of the common words that look like them.
+        ("Киев, Загреб, Тесла", "Киев, Загреб, Тесла"),
+        // «Федо́р» is the genitive plural of «Федора»; the patronymic has no such twin.
+        ("Федор, Федора, Федорович", "Ф[е|ё]дор, Ф[е|ё]дора, Фёдорович"),
+    ];
+    for (input, expected) in cases {
+        assert_eq!(render(input, &all_ids()), *expected, "input: {input}");
+    }
+}
+
+#[test]
+fn hyphenated_words_and_their_parts() {
+    // (input, expected rendering)
+    let cases: &[(&str, &str)] = &[
+        ("темно-синий, черно-желто-белого", "тёмно-синий, чёрно-жёлто-белого"),
+        ("темным-темно, черным-черно", "темным-темно, черным-черно"),
+        ("тепа, Гебекли-Тепе", "тёпа, Гебекли-Тепе"),
+        ("в отеле, в мини-отеле", "в от[е|ё]ле, в мини-отеле"),
+        ("чем-то, все-таки", "ч[е|ё]м-то, всё-таки"),
+        ("трех-четырехэтажный, юбку-четырехклинку", "трёх-четырёхэтажный, юбку-четырёхклинку"),
+        ("альма-матер, бизнес-вумен, Кабо-Верде", "альма-матер, бизнес-вумен, Кабо-Верде"),
+    ];
+    for (input, expected) in cases {
+        assert_eq!(render(input, &all_ids()), *expected, "input: {input}");
+    }
+}
+
+/// In `dict-proper-yo-ye.txt` the adjective of a surname stands on the line after it (Курышёв, курышёвский).
+#[test]
+fn adjectives_stand_next_to_their_surnames() {
+    let names = RULES.iter().find(|rule| rule.file == "dict-proper-yo-ye.txt").expect("the ambiguous proper names");
+    // The stem and the type of every entry, without headings, notes, and comments.
+    let mut entries: Vec<(&str, &str)> = Vec::new();
+    for line in names.contents.lines().filter(|line| !line.starts_with('#')) {
+        if let Some((stem, rest)) = line.split_once('\t') {
+            entries.push((stem, rest.split(['\t', ' ']).next().unwrap_or_default()));
+        }
+    }
+    let mut pairs = 0;
+    for (index, (surname, code)) in entries.iter().enumerate() {
+        let adjective = format!("{}ск", surname.to_lowercase());
+        if *code == "n_fam_ovevin" && entries.iter().any(|(stem, _)| *stem == adjective) {
+            assert_eq!(entries[index + 1].0, adjective, "the line after {surname}");
+            pairs += 1;
+        }
+    }
+    assert!(pairs > 1500, "only {pairs} pairs");
 }
 
 #[test]
@@ -156,10 +352,13 @@ fn letters_already_written_as_yo() {
     let cases: &[(&str, &str, &str)] = &[
         // The «е» dictionaries: a written ё becomes е.
         ("афёра, опёка, гренадёр", "афера, опека, гренадер", "афёра, опёка, гренадёр"),
+        ("ядрёнеет, ядрёный", "ядренеет, ядрёный", "ядрёнеет, ядрёный"),
         // Correct ё stays; a missing one is restored either way.
         ("ещё вертолёт, ещё вертолет", "ещё вертолёт, ещё вертолёт", "ещё вертолёт, ещё вертолёт"),
         // An ambiguous word already written with ё is asked about.
         ("мёл", "м[е|ё]л", "мёл"),
+        // It prevails over the «е» dictionaries too: «усёнки» is asked about, but only «усенка» is right.
+        ("усёнки, усёнка", "ус[е|ё]нки, усенка", "усёнки, усёнка"),
         // A misplaced ё in a known word.
         ("вёртолет", "в[е|ё]ртолёт", "вёртолет"),
     ];
@@ -173,17 +372,41 @@ fn letters_already_written_as_yo() {
 fn words_broken_by_a_hyphen_and_a_space() {
     // (input, expected with the setting, expected without it, recognised broken words)
     let cases: &[(&str, &str, &str, usize)] = &[
-        ("Верто- лет и само- лет", "Верто- лёт и само- лёт", "Верто- лет и само- лет", 2),
+        // Left apart, «лет» is a word of its own («десять лет»).
+        ("Верто- лет и само- лет", "Верто- лёт и само- лёт", "Верто- л[е|ё]т и само- л[е|ё]т", 2),
         // Not in the dictionaries, but a broken word all the same: the interface suggests the reflower.
         ("перене- сённый вертолёт", "перене- сённый вертолёт", "перене- сённый вертолёт", 1),
         // A hanging hyphen before a conjunction is no break.
         ("двух- и трёхэтажный", "двух- и трёхэтажный", "двух- и трёхэтажный", 0),
-        ("верто- лёт", "верто- лёт", "верто- лёт", 1),
+        ("верто- лёт", "верто- лёт", "верто- л[е|ё]т", 1),
     ];
     for (input, joined, apart, count) in cases {
         assert_eq!(render(input, &all_ids()), *joined, "input: {input}");
         assert_eq!(render(input, &without(BROKEN_WORDS.id)), *apart, "input without the setting: {input}");
         assert_eq!(book().examine(input, &all_ids(), &[]).broken_words, *count, "input: {input}");
+    }
+}
+
+/// A word with a stress mark stays as written: cut at the mark, «нагнета́л» would become «нагнёта́л». The mark may also
+/// stand in the second half of a compound, so «трехэта́жный» keeps its «е» as well.
+#[test]
+fn words_with_a_stress_mark() {
+    let unchanged = [
+        "нагнета́л", "чье́й", "пролете́вшим", "голго́чет", "извести́те", "ре́зчике", "ВСЕ́", "звони´те", "трехэта́жный",
+        "вечеркá", "уединéнный", // an accented Latin letter
+        "че́м-нибу́дь", "темным-темно́", // both parts marked; an «е» entry for the whole word
+    ];
+    for word in unchanged {
+        assert_eq!(render(word, &all_ids()), word);
+    }
+    // The unmarked part of a hyphenated word and the neighbours are restored or asked about as usual.
+    let restored = [
+        ("взлетно-поса́дочная", "взлётно-поса́дочная"),
+        ("черно-бе́лый, черно-бéлый", "ч[е|ё]рно-бе́лый, ч[е|ё]рно-бéлый"),
+        ("чье́й самолет", "чье́й самолёт"),
+    ];
+    for (input, expected) in restored {
+        assert_eq!(render(input, &all_ids()), expected);
     }
 }
 

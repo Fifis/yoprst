@@ -29,13 +29,23 @@
 //! (the «е» dictionaries, which claim every ё written in the words they match). With [`CHECK_YO`], a span containing ё
 //! is matched with every ё read as е, as an unёfied text would show it; an entry that matches such a word but puts no
 //! ё where one is written marks that ё as *misplaced*. The claims decide in [`RuleBook::examine`]: a letter claimed by
-//! an ambiguous entry, or by an obligatory ё entry and an obligatory е entry alike, is ambiguous.
+//! an ambiguous entry, or by an obligatory ё entry and an obligatory е entry alike, is ambiguous. An obligatory entry
+//! may therefore give its full Zaliznyak type («беречь»: берёг), as long as the forms that coincide with other words
+//! («берег») stand in an ambiguous dictionary. When the group of that dictionary is disabled, nobody is asked, but its
+//! words stay *reserved*: the obligatory entries of the same sort (common words or proper names) leave them alone.
+//! Likewise, a name listed in the «е» dictionary of proper names («Киев») is out of reach of the common words («киёв»).
+//!
+//! The runs of parts of a hyphenated word are examined from the longest to the shortest, and a letter claimed by a
+//! longer run is out of reach of the entries for a shorter one: «тёмно-синий» is not the doubtful word «темно», nor
+//! does the «е» entry «темным-темно» contain the word «тёмным». In a run that touches a protected range nothing is
+//! claimed, but an «е» entry holds its letters there too: «темным-темно́», its second part protected by the stress
+//! mark, keeps the «е» of the first.
 
 use crate::dictionary::{parse_dictionary, Entry, Morphology};
 use crate::rules::{Rule, RuleKind, ALL_CAPS, BROKEN_WORDS, CHECK_YO, CONFIRM_PROPER, MORPHOLOGY, RULES};
 use regex::{Regex, RegexSet, RegexSetBuilder};
 use std::cell::OnceCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 
 /// Conjunctions after a hanging hyphen («двух- и трёхэтажный», «северо- или южноамериканский»): a hyphen and spaces
@@ -113,6 +123,10 @@ struct Word {
 struct Span {
     range: Range<usize>,
     gaps: Vec<Range<usize>>,
+    /// The number of parts in the run.
+    parts: usize,
+    /// Whether a part of the run is protected: then nothing in it is claimed, but an «е» entry still holds its letters.
+    touches_protected: bool,
 }
 
 /// The settings and lookup tables of one examination, shared by all its spans.
@@ -138,6 +152,26 @@ enum Claim {
     /// Obligatory е.
     Ye,
     Ambiguous,
+}
+
+/// Everything the entries say about the letters of a text, by byte offset.
+#[derive(Default)]
+struct Claims {
+    hits: BTreeMap<usize, Hit>,
+    /// Letters of ambiguous words whose group is disabled, with the sort of the entry (true for proper names).
+    reserved: HashSet<(usize, bool)>,
+    /// Letters of proper names that are spelt with е.
+    names_with_ye: HashSet<usize>,
+    /// The number of parts in the longest run that has claimed each letter.
+    longest_run: HashMap<usize, usize>,
+}
+
+impl Claims {
+    /// Notes that an entry for a run of `parts` parts claims a letter. Returns false if a longer run, examined before,
+    /// has claimed it; the new claim is then void.
+    fn admit(&mut self, letter: usize, parts: usize) -> bool {
+        *self.longest_run.entry(letter).or_insert(parts) == parts
+    }
 }
 
 /// What is known about one letter while the spans are examined.
@@ -207,7 +241,7 @@ impl RuleBook {
 
     /// Finds the candidates of the enabled rule groups. `enabled_ids` lists the enabled rule groups and settings
     /// ([`crate::rules::SETTINGS`]). Words touching a `protected` byte range ([`crate::markup::protected_spans`]:
-    /// code, addresses, and other markup) are skipped.
+    /// code, addresses, other markup, and words with a stress mark) are skipped.
     pub fn examine(&self, text: &str, enabled_ids: &[String], protected: &[Range<usize>]) -> Findings {
         let is_on = |id: &str| enabled_ids.iter().any(|enabled| enabled == id);
         let mut enabled = Vec::with_capacity(self.rules.len());
@@ -231,7 +265,7 @@ impl RuleBook {
             all_caps: is_on(ALL_CAPS.id),
             check_yo: is_on(CHECK_YO.id),
         };
-        let mut hits: BTreeMap<usize, Hit> = BTreeMap::new();
+        let mut claims = Claims::default();
         let mut broken_words = 0;
 
         // Words separated only by a hyphen and spaces form one broken word, unless the second word is a conjunction
@@ -249,12 +283,12 @@ impl RuleBook {
                 }
             }
             if last == first {
-                self.examine_word(&pass, &plain_word(tokens[first].clone(), text), &mut hits);
+                self.examine_word(&pass, &plain_word(tokens[first].clone(), text), &mut claims);
             } else {
                 broken_words += 1;
-                if !self.examine_word(&pass, &broken_word(&tokens[first..=last], text), &mut hits) {
+                if !self.examine_word(&pass, &broken_word(&tokens[first..=last], text), &mut claims) {
                     for token in &tokens[first..=last] {
-                        self.examine_word(&pass, &plain_word(token.clone(), text), &mut hits);
+                        self.examine_word(&pass, &plain_word(token.clone(), text), &mut claims);
                     }
                 }
             }
@@ -263,10 +297,16 @@ impl RuleBook {
 
         // The claims of each letter decide what becomes of it.
         let confirm_proper = is_on(CONFIRM_PROPER.id);
-        let mut candidates = Vec::with_capacity(hits.len());
-        for (target_start, hit) in hits {
+        let mut candidates = Vec::with_capacity(claims.hits.len());
+        for (target_start, hit) in claims.hits {
             let compiled = &self.entries[hit.entry_index];
             let rule = &self.rules[compiled.rule_index];
+            if !hit.claimed_ambiguous && claims.reserved.contains(&(target_start, rule.proper_names)) {
+                continue; // an ambiguous word whose group is disabled: left as written
+            }
+            if !rule.proper_names && claims.names_with_ye.contains(&target_start) {
+                continue; // «Киев», claimed only by the common word «киёв»
+            }
             let written_yo = matches!(&text[target_start..hit.target_end], "ё" | "Ё");
             let kind = if hit.claimed_ambiguous || (hit.claimed_yo && hit.claimed_ye) {
                 RuleKind::Ambiguous
@@ -305,21 +345,25 @@ impl RuleBook {
     }
 
     /// Examines every span of a word. Returns true if an entry matched a span that crosses a gap of a broken word.
-    fn examine_word(&self, pass: &Pass, word: &Word, hits: &mut BTreeMap<usize, Hit>) -> bool {
+    fn examine_word(&self, pass: &Pass, word: &Word, claims: &mut Claims) -> bool {
         let mut recognised_across_gap = false;
-        // Every run of consecutive parts, from single parts to the whole hyphenated word.
-        for first in 0..word.parts.len() {
-            for last in first..word.parts.len() {
+        // Every run of consecutive parts, from the whole hyphenated word down to its single parts.
+        for parts in (1..=word.parts.len()).rev() {
+            for first in 0..=word.parts.len() - parts {
+                let last = first + parts - 1;
                 let range = word.parts[first].start..word.parts[last].end;
+                // Nothing may be claimed next to a protected letter, so a single part is skipped there. A longer run is
+                // still looked up, since an «е» entry holds the letters of its other parts.
+                let touches_protected = pass.is_protected[range.clone()].iter().any(|&flag| flag);
+                if touches_protected && parts == 1 {
+                    continue;
+                }
                 let gaps = word.gaps.iter().filter(|gap| range.start < gap.start && gap.end <= range.end).cloned();
-                let span = Span { range: range.clone(), gaps: gaps.collect() };
+                let span = Span { range: range.clone(), gaps: gaps.collect(), parts, touches_protected };
                 let original = span.read(pass.text);
                 let lowered = span.read(pass.lower);
                 let has_yo = lowered.contains('ё');
                 if !(lowered.contains('е') || (pass.check_yo && has_yo)) {
-                    continue;
-                }
-                if pass.is_protected[range].iter().any(|&flag| flag) {
                     continue;
                 }
                 let in_capitals = is_in_capitals(&original);
@@ -341,13 +385,13 @@ impl RuleBook {
                     (original, lowered)
                 };
 
-                let mut matched = self.collect_hits(pass, &self.common, &lowered, &span, word, &written_yo, hits);
+                let mut matched = self.collect_hits(pass, &self.common, &lowered, &span, word, &written_yo, claims);
                 if in_capitals {
                     let title_cased = title_case_same_length(&lowered);
-                    matched |= self.collect_hits(pass, &self.proper, &title_cased, &span, word, &written_yo, hits);
-                    matched |= self.collect_hits(pass, &self.proper, &lowered, &span, word, &written_yo, hits);
+                    matched |= self.collect_hits(pass, &self.proper, &title_cased, &span, word, &written_yo, claims);
+                    matched |= self.collect_hits(pass, &self.proper, &lowered, &span, word, &written_yo, claims);
                 } else {
-                    matched |= self.collect_hits(pass, &self.proper, &original, &span, word, &written_yo, hits);
+                    matched |= self.collect_hits(pass, &self.proper, &original, &span, word, &written_yo, claims);
                 }
                 if matched && !span.gaps.is_empty() {
                     recognised_across_gap = true;
@@ -359,21 +403,37 @@ impl RuleBook {
 
     /// Runs one set on `haystack` (the span's text in some form with the same byte offsets) and records the claims
     /// of the matching, enabled entries. `written_yo` holds the letters ё of the span when they are being checked
-    /// (empty otherwise). Returns true if any enabled entry matched.
+    /// (empty otherwise). Returns true if any entry matched that is enabled or reserves its letters.
     #[allow(clippy::too_many_arguments)]
     fn collect_hits(
         &self, pass: &Pass, entry_set: &EntrySet, haystack: &str, span: &Span, word: &Word,
-        written_yo: &[Range<usize>], hits: &mut BTreeMap<usize, Hit>,
+        written_yo: &[Range<usize>], claims: &mut Claims,
     ) -> bool {
         let mut matched_any = false;
         for position in entry_set.set.matches(haystack).iter() {
             let entry_index = entry_set.entry_indices[position];
             let compiled = &self.entries[entry_index];
-            if !pass.enabled[compiled.rule_index] {
+            let rule = &self.rules[compiled.rule_index];
+            let kind = rule.kind;
+            let is_enabled = pass.enabled[compiled.rule_index];
+            // The «е» dictionaries hold the letters е of their words, whether or not their group is enabled: a name
+            // spelt with е is not the common word that looks like it, nor is «хай-тек» the sum of its parts.
+            if kind == RuleKind::ObligatoryYe {
+                for (offset, _) in haystack.match_indices(['е', 'Е']) {
+                    let letter = span.to_text(offset);
+                    if claims.admit(letter, span.parts) && rule.proper_names {
+                        claims.names_with_ye.insert(letter);
+                    }
+                }
+            }
+            // Nothing else is claimed where a part of the word is protected.
+            if span.touches_protected {
                 continue;
             }
-            let kind = self.rules[compiled.rule_index].kind;
-            // The «е» dictionaries speak only about letters already written as ё, and only when these are checked.
+            if !is_enabled && kind != RuleKind::Ambiguous {
+                continue;
+            }
+            // Otherwise the «е» dictionaries speak only about letters already written as ё, when these are checked.
             if kind == RuleKind::ObligatoryYe && written_yo.is_empty() {
                 continue;
             }
@@ -381,9 +441,24 @@ impl RuleBook {
             let Some(captures) = regex.as_ref().and_then(|regex| regex.captures(haystack)) else { continue };
             matched_any = true;
 
+            // A disabled ambiguous entry asks nothing, but it keeps its letters from the obligatory entries.
+            if !is_enabled {
+                for number in 1..=compiled.entry.targets {
+                    let Some(letter) = captures.name(&format!("yo{number}")) else { continue };
+                    let letter = span.to_text(letter.start());
+                    if claims.admit(letter, span.parts) {
+                        claims.reserved.insert((letter, rule.proper_names));
+                    }
+                }
+                continue;
+            }
+
             if kind == RuleKind::ObligatoryYe {
                 for letter in written_yo {
-                    record_hit(hits, letter.clone(), Claim::Ye, entry_index, span.range.clone(), part_of(word, letter));
+                    if claims.admit(letter.start, span.parts) {
+                        let part = part_of(word, letter);
+                        record_hit(&mut claims.hits, letter.clone(), Claim::Ye, entry_index, span.range.clone(), part);
+                    }
                 }
                 continue;
             }
@@ -402,13 +477,15 @@ impl RuleBook {
                     continue;
                 }
                 claimed.push(target.start);
-                let part = part_of(word, &target);
-                record_hit(hits, target, claim, entry_index, span.range.clone(), part);
+                if claims.admit(target.start, span.parts) {
+                    let part = part_of(word, &target);
+                    record_hit(&mut claims.hits, target, claim, entry_index, span.range.clone(), part);
+                }
             }
             // A written ё that this entry does not put there is misplaced, unless another entry claims it.
             for letter in written_yo {
                 if !claimed.contains(&letter.start) {
-                    let part = part_of(word, letter);
+                    let (hits, part) = (&mut claims.hits, part_of(word, letter));
                     record_hit(hits, letter.clone(), Claim::Misplaced, entry_index, span.range.clone(), part);
                 }
             }
@@ -476,13 +553,17 @@ fn build_set(
     Ok(EntrySet { set, entry_indices: usable })
 }
 
-/// Cache of the lazy automaton of each set. The default (2 MiB) is too small for some 2,600 patterns: the cache
-/// fills, is cleared, and fills again, and matching becomes a hundred times slower (48 s against 0.5 s for 320 KB of
-/// text, measured natively; 8 MiB already suffices). The cache grows only as far as a text needs.
-const SET_CACHE_BYTES: usize = 16 << 20;
+/// Largest compiled size of each set. The default (10 MiB) refuses the common words since F030: their patterns, some
+/// 7,700 since F035, need 18.5 MiB. This is a ceiling, not an allocation.
+const SET_SIZE_BYTES: usize = 32 << 20;
+
+/// Cache of the lazy automaton of each set. When it is too small (the default is 2 MiB), it fills, is cleared, and
+/// fills again, and matching becomes some ten to a hundred times slower. For the patterns of F035, 12 MiB is far too
+/// little and 16 MiB already suffices (measured natively). The cache grows only as far as a text needs.
+const SET_CACHE_BYTES: usize = 32 << 20;
 
 fn new_set(patterns: Vec<String>) -> Result<RegexSet, regex::Error> {
-    RegexSetBuilder::new(patterns).dfa_size_limit(SET_CACHE_BYTES).build()
+    RegexSetBuilder::new(patterns).size_limit(SET_SIZE_BYTES).dfa_size_limit(SET_CACHE_BYTES).build()
 }
 
 /// Records one claim on a letter. The strongest claim chooses the entry shown; the longest matched span is kept.
@@ -818,20 +899,110 @@ mod tests {
         const RULES: &[Rule] = &[
             Rule {
                 id: "samolyot", title: "", description: "", kind: RuleKind::ObligatoryYo, proper_names: false,
-                enabled_by_default: true, file: "obligatory.txt", contents: "тёмен\n",
+                enabled_by_default: true, file: "obligatory.txt", contents: "тёмен\nтёплых\n",
             },
             Rule {
                 id: "vsyo", title: "", description: "", kind: RuleKind::Ambiguous, proper_names: false,
                 enabled_by_default: true, file: "ambiguous.txt", contents: "т[её]м[её]н\n",
             },
+            Rule {
+                id: "names", title: "", description: "", kind: RuleKind::ObligatoryYo, proper_names: true,
+                enabled_by_default: true, file: "names.txt", contents: "Лёв\tn_d1_p_1a\n",
+            },
+            Rule {
+                id: "names-ambiguous", title: "", description: "", kind: RuleKind::Ambiguous, proper_names: true,
+                enabled_by_default: true, file: "names-ambiguous.txt", contents: "Л[её]в\nТ[её]плых\n",
+            },
         ];
         let book = RuleBook::compile(RULES, test_data::MORPHOLOGY).unwrap();
-        let ids = vec!["samolyot".to_string(), "vsyo".to_string()];
+        let ids: Vec<String> = RULES.iter().map(|rule| rule.id.to_string()).collect();
         assert_eq!(render(&book, "темен", &ids, &[]), "т[е|ё]м[е|ё]н");
         let candidates = book.find_candidates("темен", &ids, &[]);
         assert!(candidates.iter().all(|candidate| candidate.rule.id == "vsyo"));
-        // With the ambiguous group disabled, the obligatory entry applies.
-        assert_eq!(render(&book, "темен", &ids[..1], &[]), "тёмен");
+        assert_eq!(render(&book, "Лев и Лева", &ids, &[]), "Л[е|ё]в и Лёва");
+        // A disabled ambiguous group asks nothing, but its words stay out of reach of the obligatory entries.
+        let obligatory = vec!["samolyot".to_string(), "names".to_string()];
+        assert_eq!(render(&book, "темен", &obligatory, &[]), "темен");
+        assert_eq!(render(&book, "Лев и Лева", &obligatory, &[]), "Лев и Лёва");
+        // It speaks only for its own sort: the surname «Теплых» does not hold back the common word.
+        assert_eq!(render(&book, "Теплых дней", &ids, &[]), "Т[е|ё]плых дней");
+        assert_eq!(render(&book, "Теплых дней", &obligatory, &[]), "Тёплых дней");
+    }
+
+    #[test]
+    fn a_hyphenated_word_prevails_over_its_parts() {
+        const RULES: &[Rule] = &[
+            Rule {
+                id: "obligatory", title: "", description: "", kind: RuleKind::ObligatoryYo, proper_names: false,
+                enabled_by_default: true, file: "obligatory.txt",
+                contents: "тёмно-[а-яё]+ый\nтёмным\nтёк\nзелён\tadj\n",
+            },
+            Rule {
+                id: "ambiguous", title: "", description: "", kind: RuleKind::Ambiguous, proper_names: false,
+                enabled_by_default: true, file: "ambiguous.txt", contents: "т[её]мно\nж[её]лтый-ж[её]лтый\n",
+            },
+            Rule {
+                id: "ye", title: "", description: "", kind: RuleKind::ObligatoryYe, proper_names: false,
+                enabled_by_default: true, file: "ye.txt", contents: "темным-темно\nхай-тек\n",
+            },
+        ];
+        let morphology = "type\tregex\nadj\tый\n";
+        let book = RuleBook::compile(RULES, morphology).unwrap();
+        // (enabled groups, input, expected rendering)
+        let cases: &[(&[&str], &str, &str)] = &[
+            // The whole word is certain, its first part alone is not; the other part keeps its own entry.
+            (&["obligatory", "ambiguous", "ye"], "темно-зеленый, темно", "тёмно-зелёный, т[е|ё]мно"),
+            (&["obligatory", "ye"], "темно-зеленый, темно", "тёмно-зелёный, темно"),
+            // «е» entries hold their letters even when their group is disabled.
+            (&["obligatory", "ambiguous", "ye"], "темным-темно, темным", "темным-темно, тёмным"),
+            (&["obligatory", "ambiguous", "ye"], "хай-тек, тек", "хай-тек, тёк"),
+            (&["obligatory", "ambiguous"], "темным-темно, хай-тек", "темным-темно, хай-тек"),
+            // A part examined alone does not outweigh the rest of the word.
+            (&["obligatory", "ambiguous", "ye"], "желтый-желтый темным", "ж[е|ё]лтый-ж[е|ё]лтый тёмным"),
+        ];
+        for (enabled, input, expected) in cases {
+            let ids: Vec<String> = enabled.iter().map(|id| id.to_string()).collect();
+            assert_eq!(render(&book, input, &ids, &[]), *expected, "input: {input}, enabled: {enabled:?}");
+        }
+        // An «е» entry holds its word even if a part of it is protected (here, from byte 13 on); without such an entry
+        // the other part is restored as usual.
+        let ids: Vec<String> = ["obligatory", "ambiguous", "ye"].map(String::from).to_vec();
+        assert_eq!(render(&book, "темным-темно", &ids, &[13..23]), "темным-темно");
+        assert_eq!(render(&book, "темным-тек", &ids, &[13..19]), "тёмным-тек");
+        // A written ё outside the first part belongs to the entry for its own part and is not misplaced.
+        let checked: Vec<String> = ["obligatory", "ambiguous", "ye", "check-yo"].map(String::from).to_vec();
+        assert_eq!(render(&book, "тёмно-зелёный, тёмным-темно", &checked, &[]), "тёмно-зелёный, темным-темно");
+    }
+
+    #[test]
+    fn a_name_spelt_with_ye_is_not_the_common_word_that_looks_like_it() {
+        const RULES: &[Rule] = &[
+            Rule {
+                id: "common", title: "", description: "", kind: RuleKind::ObligatoryYo, proper_names: false,
+                enabled_by_default: true, file: "common.txt", contents: "киёв\n",
+            },
+            Rule {
+                id: "names", title: "", description: "", kind: RuleKind::ObligatoryYo, proper_names: true,
+                enabled_by_default: true, file: "names.txt", contents: "Алён\tn_d1_p_1a\n",
+            },
+            Rule {
+                id: "names-ye", title: "", description: "", kind: RuleKind::ObligatoryYe, proper_names: true,
+                enabled_by_default: true, file: "names-ye.txt", contents: "Киев\nАлен\tn_d2_m_1a\n",
+            },
+        ];
+        let book = RuleBook::compile(RULES, test_data::MORPHOLOGY).unwrap();
+        let ids = |list: &[&str]| -> Vec<String> { list.iter().map(|id| id.to_string()).collect() };
+        // (enabled groups and settings, input, expected rendering)
+        let cases: &[(&[&str], &str, &str)] = &[
+            (&["common", "names", "names-ye", "all-caps"], "Киев, КИЕВ, набор киев", "Киев, КИЕВ, набор киёв"),
+            // Also when the group is disabled.
+            (&["common"], "Киев, набор киев", "Киев, набор киёв"),
+            // Other names are not held back: «Алена» is «Алёна» rather than a case form of «Ален».
+            (&["common", "names", "names-ye"], "Алена", "Алёна"),
+        ];
+        for (enabled, input, expected) in cases {
+            assert_eq!(render(&book, input, &ids(enabled), &[]), *expected, "input: {input}");
+        }
     }
 
     #[test]

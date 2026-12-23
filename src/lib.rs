@@ -6,7 +6,8 @@
 //! * [`dictionary`] — parses the dictionaries and glues stems to endings, making numbered ё groups;
 //! * [`formats`] — the four formats of the page (plain text, Markdown, HTML, LaTeX): their markup and the conversion
 //!   of the result between them, shared with the reflower;
-//! * [`markup`]  — the spans of a text's markup (Markdown code, addresses, tags) that must stay untouched;
+//! * [`markup`]  — the spans of a text that must stay untouched: its markup (Markdown code, addresses, tags) and the
+//!   words with a stress mark;
 //! * [`engine`]  — compiles the patterns once and finds candidate letters in a text, word by word, outside those
 //!   spans;
 //! * [`session`] — interactive resolution of ambiguous candidates (decisions, undo, abort) and output assembly;

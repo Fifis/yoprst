@@ -1,6 +1,7 @@
-//! Markup that ё restoration must leave untouched.
+//! Markup and words with a stress mark, which ё restoration must leave untouched.
 //!
-//! [`protected_spans`] lists the byte ranges of a text in which no letter may change. Plain text has none. In
+//! [`protected_spans`] lists the byte ranges of a text in which no letter may change. In every format they include the
+//! words with a stress mark, whose reading the author has already shown («нагнета́л»). Plain text has no others. In
 //! Markdown they are the parts that are not Russian prose, or in which a changed letter would break something:
 //! front matter, fenced and indented code, code spans, link and image destinations, autolinks and bare web
 //! addresses, reference labels and definitions, footnote labels, and HTML tags. Headings, emphasis, lists,
@@ -21,11 +22,43 @@ pub use crate::formats::Format;
 
 /// The byte ranges of `text` in which ё restoration must change nothing, in order of discovery (they may overlap).
 pub fn protected_spans(text: &str, format: Format) -> Vec<Range<usize>> {
-    match format {
+    let mut spans = match format {
         Format::Plain => Vec::new(),
         Format::Markdown => markdown_spans(text),
         Format::Html | Format::Latex => crate::formats::markup_spans(text, format),
+    };
+    let stressed_word = if format == Format::Latex { &STRESSED_WORD_LATEX } else { &STRESSED_WORD };
+    spans.extend(stressed_word.find_iter(text).map(|found| found.range()));
+    spans
+}
+
+/// What marks the stressed vowel of a word: the combining grave and acute accents after it («нагнета́л»), the accent
+/// sign («нагнета´л»), and an accented letter in its place, mostly a Latin one («нагнетáл», «БÉРЕГ»).
+const STRESS_MARKS: &str = "\u{300}\u{301}´áéíóúýàèìòùѐѝÁÉÍÓÚÝÀÈÌÒÙЀЍ";
+
+/// Accent commands of LaTeX with their vowel: `\'{а}`, `\'а`, or `{\'а}`, and the same with a grave accent. Elsewhere
+/// `\'` marks no stress: in Markdown it is an escaped apostrophe.
+const LATEX_ACCENT: &str = r"\{?\\['`]\{?\p{L}\}{0,2}";
+
+static STRESSED_WORD: LazyLock<Regex> = LazyLock::new(|| stressed_word(Vec::new()));
+static STRESSED_WORD_LATEX: LazyLock<Regex> = LazyLock::new(|| stressed_word(vec![LATEX_ACCENT.to_owned()]));
+
+/// The pattern of a word with a stress mark, `marks` being the format's own ways to write one. Of a hyphenated word it
+/// takes only the part that bears the mark, which says nothing about the others: «самолет-разве́дчик» still becomes
+/// «самолёт-разве́дчик». A word broken by a hyphen and spaces («вы́- нес») is taken with all its pieces, since they are
+/// not words of their own.
+fn stressed_word(mut marks: Vec<String>) -> Regex {
+    // Every combining mark counts, so that a «й» or «ё» written as two characters does not cut a word either.
+    marks.push(r"[\x{300}-\x{36F}]".to_owned());
+    // The marks as they are and as HTML entities, by name and by decimal or hexadecimal number.
+    marks.push("&[aeiouy]?acute;|&[aeiou]grave;".to_owned());
+    for mark in STRESS_MARKS.chars() {
+        let code = mark as u32;
+        marks.push(format!("{mark}|&#0*{code};|&#x0*{code:x};"));
     }
+    let mark = marks.join("|");
+    let letter = format!(r"(?:\p{{L}}|{mark})");
+    Regex::new(&format!(r"(?i)(?:{letter}+- +)*{letter}*(?:{mark}){letter}*(?:- +{letter}+)*")).unwrap()
 }
 
 /// A list item's marker: up to three spaces, then -, +, or *, or a number followed by . or ), then a space or the
@@ -176,6 +209,39 @@ mod tests {
         assert_eq!(Format::from_name("markdown"), Format::Markdown);
         assert_eq!(Format::from_name("plain"), Format::Plain);
         assert_eq!(Format::from_name("unknown"), Format::Plain);
+    }
+
+    /// A word with a stress mark is protected, in whatever way the mark is written; its neighbours are not.
+    #[test]
+    fn words_with_a_stress_mark_are_protected() {
+        // (format, text, protected pieces)
+        let cases: &[(Format, &str, &[&str])] = &[
+            // A combining accent over any vowel, acute or grave; the accent sign; accented letters, also in capitals.
+            (Format::Plain, "Все нагнета́л, бе́рег все", &["нагнета́л", "бе́рег"]),
+            (Format::Plain, "а\u{300}виабо́ев, за´мок", &["а\u{300}виабо́ев", "за´мок"]),
+            (Format::Plain, "вечеркá, уединéнный, МÓРЕ, ýзел", &["вечеркá", "уединéнный", "МÓРЕ", "ýзел"]),
+            // Only the marked part of a hyphenated word, but every piece of a broken one.
+            (Format::Plain, "самолет-разве́дчик, че́м-нибу́дь", &["разве́дчик", "че́м", "нибу́дь"]),
+            (Format::Plain, "все вы́- нес, пере-  нéс все", &["вы́- нес", "пере-  нéс"]),
+            (Format::Plain, "все – э́то, все--э́то, э́то - все", &["э́то", "э́то", "э́то"]),
+            // «ё» and «й» written as two characters.
+            (Format::Plain, "еще\u{308} кра́и\u{306}нее все", &["еще\u{308}", "кра́и\u{306}нее"]),
+            // No stress marks: an emoji's variation selector, an escaped apostrophe, other entities.
+            (Format::Plain, "❗\u{FE0F}Все, ℹ\u{FE0F}Все", &[]),
+            (Format::Markdown, r"\'все\' и все&nbsp;же, все&#8230;", &[]),
+            // Entities, by number and by name.
+            (Format::Markdown, "нагнета&#769;л, бер&#233;г, М&#xD3;РЕ", &["нагнета&#769;л", "бер&#233;г", "М&#xD3;РЕ"]),
+            (Format::Html, "все нагнета&#x0301;л", &["&#x0301;", "нагнета&#x0301;л"]),
+            (Format::Html, "нагнет&aacute;л&nbsp;все", &["&aacute;", "&nbsp;", "нагнет&aacute;л"]),
+            // Accent commands of LaTeX, where the mark stands before the vowel.
+            (Format::Latex, r"все нагнет\'{а}л, нагнет\'ал", &[r"нагнет\'{а}л", r"нагнет\'ал"]),
+            (Format::Latex, r"\'{Э}то нагнет{\'а}л, черно-б\'елый", &[r"\'{Э}то", r"нагнет{\'а}л", r"б\'елый"]),
+            (Format::Latex, r"\textbf{нагнета́л} все", &[r"\textbf", "нагнета́л"]),
+        ];
+        for (format, text, expected) in cases {
+            let pieces: Vec<&str> = protected_spans(text, *format).into_iter().map(|span| &text[span]).collect();
+            assert_eq!(pieces, *expected, "{format:?}: {text}");
+        }
     }
 
     /// HTML and LaTeX protect their markup, never the prose between it.

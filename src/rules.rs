@@ -17,7 +17,8 @@ pub enum RuleKind {
     /// Both е and ё yield real words (мел/мёл): flag the letter for the user to decide.
     Ambiguous,
     /// The spelling with е is obligatory (афера, опека): an ё written in such a word is a mistake and becomes е.
-    /// These groups act only on words already written with ё, and only when [`CHECK_YO`] is enabled.
+    /// These groups act only on words already written with ё, and only when [`CHECK_YO`] is enabled. Besides, a proper
+    /// name listed there («Киев») is always out of reach of the common words («киёв»).
     ObligatoryYe,
 }
 
@@ -50,7 +51,8 @@ pub struct Setting {
 }
 
 /// The rule groups in the order of the interface. Order does not decide between rules: a letter claimed by an
-/// ambiguous entry, or by obligatory entries that disagree (ё in one dictionary, е in another), is ambiguous.
+/// ambiguous entry, or by obligatory entries that disagree (ё in one dictionary, е in another), is ambiguous. An entry
+/// of an obligatory dictionary may thus describe the whole paradigm; its homographs belong in an ambiguous dictionary.
 pub const RULES: &[Rule] = &[
     Rule {
         id: "yo",

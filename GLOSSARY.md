@@ -27,8 +27,13 @@ match whole.
 
 **Protected span** — a stretch of the text that keeps its letters whatever the rules say (`markup::protected_spans`):
 in Markdown, code, addresses, reference labels, and HTML tags; in HTML, tags, comments, scripts, styles, and entities;
-in LaTeX, escapes, commands, formulae, verbatim text, and comments (`formats::markup_spans`). A rule match inside one,
-or across its edge, is discarded. Plain text has none.
+in LaTeX, escapes, commands, formulae, verbatim text, and comments (`formats::markup_spans`); in every format, words
+with a stress mark. A rule match inside one, or across its edge, is discarded, but an «е» entry still holds the letters
+of a hyphenated word that is protected in part («темным-темно́»).
+
+**Stress mark** — what shows the stressed vowel of a word: a combining acute or grave accent («нагнета́л»), the accent
+sign («нагнета´л»), an accented letter in place of the vowel («вечеркá»), or their notations in HTML (`&#769;`,
+`&aacute;`) and LaTeX (`\'{а}`). A word with one, or the part of a hyphenated word that bears it, is a protected span.
 
 **Format conversion** — `formats::convert`, shared with the reflower: the text is processed in its input format and
 the result converted to the output format; the output pane converts each segment on its own (`convert_pieces`), so
@@ -47,6 +52,13 @@ about, and a misplaced one is asked about.
 
 **Claim** — what one matching entry says about one letter: ё, е, either (ambiguous), or that a written ё is misplaced.
 The claims of all entries on a letter decide its candidate kind (`engine::Claim`).
+
+**Reserved letter** — a letter of an ambiguous word whose group is disabled: nobody is asked about it, but obligatory
+entries of the same sort leave it as written («берег» does not become «берёг»).
+
+**Homograph, variant** — the two sorts of ambiguous entries. Homographs are different words or forms that coincide
+without ё (берег/берёг); their line lists only the coinciding forms. Variants are two accepted spellings of one word
+(блекнуть/блёкнуть); their line carries the full type, and its note reads «возможны оба варианта».
 
 **Misplaced ё** — a written ё in a word that the dictionaries know only with ё elsewhere («вёртолет»); asked about with
 a note.

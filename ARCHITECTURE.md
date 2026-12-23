@@ -10,8 +10,8 @@ compiled from Rust. Nothing runs on the server; no text leaves the browser.
 | `src/rules.rs` | Linguistic data: the rule groups (`RULES`), one per stem dictionary of `dictionary/` embedded with `include_str!` (id, title, hover description, kind, proper names or not, default state); the settings (`SETTINGS`: check of written ё `CHECK_YO`, broken words `BROKEN_WORDS`, confirmation of proper names `CONFIRM_PROPER`, words in capitals `ALL_CAPS`), switched like rule groups; `morphology.tsv` as `MORPHOLOGY`; a small rule table for unit tests. |
 | `src/dictionary.rs` | Parses `morphology.tsv` and the stem dictionaries (`stem⇥code⇥note`, comments, blank lines), glues stem and ending, turns each ё and each manual `[её]` into `(?P<yoN>[её])`, other groups into `(?:…)`, and anchors `^(?:…)$`. Malformed lines become warnings. |
 | `src/formats.rs` | The four formats (plain text, Markdown, HTML, LaTeX): `markup_spans` of HTML and LaTeX, and the conversion of the result between formats (`convert`, `convert_pieces`). Shared verbatim with the reflower, adapted from ШиК. |
-| `src/markup.rs` | The page's `Format` (from `formats`) and `protected_spans`: in HTML and LaTeX those of `formats::markup_spans`; in Markdown, front matter, fenced and indented code, code spans, link destinations, autolinks and bare addresses, reference and footnote labels, and HTML tags. |
-| `src/engine.rs` | Compiles the entries once (`RuleBook::compile_all`) into two `RegexSet`s, common words and proper names; individual regexes are compiled lazily. `RuleBook::examine` cuts the text into words and their hyphen-separated runs (joining words broken by a hyphen and spaces), matches common words in lower case and proper names as written (words in capitals also title-cased and lower-cased; with the check of written ё also read with е), collects the claims of the entries on each letter е or ё outside the protected spans, and resolves them into one candidate per letter (`ObligatoryYo`, `ObligatoryYe`, or `Ambiguous`), with the number of broken words; `find_candidates` returns the candidates alone. |
+| `src/markup.rs` | The page's `Format` (from `formats`) and `protected_spans`: in HTML and LaTeX those of `formats::markup_spans`; in Markdown, front matter, fenced and indented code, code spans, link destinations, autolinks and bare addresses, reference and footnote labels, and HTML tags; in every format, words with a stress mark, in whatever notation the format has for it (`stressed_word`). |
+| `src/engine.rs` | Compiles the entries once (`RuleBook::compile_all`) into two `RegexSet`s, common words and proper names; individual regexes are compiled lazily. `RuleBook::examine` cuts the text into words and their hyphen-separated runs (joining words broken by a hyphen and spaces), matches common words in lower case and proper names as written (words in capitals also title-cased and lower-cased; with the check of written ё also read with е), collects the claims of the entries on each letter е or ё outside the protected spans (see «Which entry prevails»), and resolves them into one candidate per letter (`ObligatoryYo`, `ObligatoryYe`, or `Ambiguous`), with the number of broken words; `find_candidates` returns the candidates alone. |
 | `src/session.rs` | Interactive resolution: decisions per candidate, «Всегда …» grouping, undo, abort, plain-text output, annotated segments. |
 | `src/web.rs` | `wasm-bindgen` façade (`WebEngine`, `WebSession`); compiled only for `wasm32`. No linguistic logic. |
 | `web/index.html`, `web/app.css` | Template of the language pages: layout with `{{key}}` placeholders, annotation colours; Trunk directives and the footer with the build stamp. |
@@ -26,8 +26,8 @@ native Rust and is tested with `cargo test`.
 ## Rule format
 
 Each pattern is compiled case-insensitively and must contain one named group `(?P<target>е)` enclosing the single
-letter to be restored. The engine changes only that letter, preserving case (е → ё, Е → Ё). Rules are applied in
-table order; a match overlapping a stretch claimed by an earlier rule is discarded.
+letter to be restored. The engine changes only that letter, preserving case (е → ё, Е → Ё). The order of the rule table
+does not matter: the entries claim letters, and the claims are weighed afterwards.
 
 Rule kinds: `ObligatoryYo` (ё applied automatically), `ObligatoryYe` (a written ё turned into е automatically, only
 with the check of written ё), and `Ambiguous` (presented to the user). Every entry claims each of its letters: ё for
@@ -35,17 +35,42 @@ with the check of written ё), and `Ambiguous` (presented to the user). Every en
 in the word is *misplaced*. A letter with an ambiguous claim, or with claims for both letters, is ambiguous; with
 `CONFIRM_PROPER`, so is every letter claimed by a proper-name entry.
 
+### Which entry prevails
+
+An obligatory entry carries one full Zaliznyak type, even if some of its forms coincide with other words: «беречь» is
+`о?бер` with `v_8b/b, ё_g`, although its «берёг» looks like «берег». The coinciding forms stand in an ambiguous
+dictionary, and nothing is cut out of the obligatory pattern by hand. Four rules make this safe:
+
+1. **Ambiguous before obligatory.** One ambiguous claim makes the letter ambiguous, whatever the obligatory entries say.
+   The «е» dictionaries are no exception: «усёнки» is asked about, although `dict-ye.txt` holds «усенок».
+2. **A disabled ambiguous group keeps its words.** Nobody is asked, but the letters are *reserved*: obligatory entries
+   of the same sort (common words or proper names) leave them as written, so «берег» does not become «берёг». The sorts
+   are kept apart, or the surname «Тёплых» would hold back the adjective «тёплых».
+3. **A name spelt with е is not a common word.** The words of `dict-proper-ye.txt` («Киев») are out of reach of the
+   common entries («киёв»), whether or not their group is enabled.
+4. **The whole before its parts.** The runs of a hyphenated word are examined from the longest to the shortest, and a
+   letter claimed by a longer run is closed to shorter ones: «тёмно-синий» is certain although «темно» is ambiguous, and
+   «темным-темно» keeps its е although «тёмным» is certain. The entries of the «е» dictionaries hold their letters in
+   the same way («хай-тек» against «тёк»), whether or not their group is enabled.
+
+Two consequences for whoever edits the dictionaries:
+
+* An ambiguous line must not be deleted as superfluous because an obligatory entry covers the same word: it is the
+  ambiguous line that prevents a silent ё.
+* In an ambiguous line every «ё» is a question. A certain ё of the same word is therefore written as a dot
+  (`ж[её]лтощ.к`), and an obligatory entry must supply it (`желтощёк`); otherwise that letter is silently left as е.
+
 ## Data flow
 
 1. Page load: `app.js` waits for the module (`wasmReady()`), then calls `new WebEngine()`, which parses the embedded
-   dictionaries and compiles the two sets (about 1.6 s in the browser). Checkboxes are generated from `engine.rules()`:
+   dictionaries and compiles the two sets (about 2.5 s in the browser). Checkboxes are generated from `engine.rules()`:
    the six rule groups and the four settings; the journal records the loading time and lists the skipped
    dictionary lines (`engine.warnings()`).
 2. «Ёфицировать» or Ctrl+Enter in the input: `app.js` reads the input text, the checked rule ids, the ambiguity mode, and
    the input format, and calls `engine.process(...)`, which returns a `WebSession`. A change of the input format
    processes afresh at once (if there is text); a change of the output format only redraws.
-3. `Session::start` asks `markup::protected_spans` what the format protects, then obtains sorted `Candidate`s, one
-   per letter, from the engine outside those spans, marks obligatory ones `Automatic`
+3. `Session::start` asks `markup::protected_spans` which parts are markup or stressed words, then obtains sorted
+   `Candidate`s, one per letter, from the engine outside those spans, marks obligatory ones `Automatic`
    and ambiguous ones `Pending` (or `Skipped` if asking is disabled).
 4. Each decision button calls one session method; every action is recorded for «Отменить последнюю».
 5. After every action `app.js` calls `session.segments(outputFormat)`, which converts each segment to the output
@@ -63,7 +88,11 @@ in the word is *misplaced*. A letter with an ambiguous claim, or with claims for
 * A broken word is recognised only when a hyphen is followed by ordinary spaces; a hyphen at the end of a line is left
   to the reflower. A hyphen and spaces before «и», «или», «либо» are a hanging hyphen («двух- и трёхэтажный»), not a
   break.
+* A word with a stress mark is left as written, so «трехэта́жный» keeps its «е», although the mark says nothing about it.
+  In a hyphenated word only the marked part is left alone («взлетно-поса́дочная» → «взлётно-поса́дочная»). An apostrophe
+  («нагнета'л») or a vowel in bold type is not taken for a stress mark and still cuts the word.
 * A lower-case entry of a proper-name dictionary (`пугачёвщин`) does not match a capitalised word (owner's decision
   pending).
-* Each set keeps a lazy-automaton cache of up to 16 MiB (`SET_CACHE_BYTES`); the default 2 MiB made matching a
-  hundred times slower.
+* Each set may compile to 32 MiB (`SET_SIZE_BYTES`); the default 10 MiB refuses the common words, which need 18.5 MiB.
+  Its lazy-automaton cache may grow to 32 MiB (`SET_CACHE_BYTES`); the default 2 MiB made matching a hundred times
+  slower. Both have to grow with the dictionary: when they are too small, compilation fails or matching slows down.
