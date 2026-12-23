@@ -9,7 +9,8 @@ obligatory and an ambiguous entry alike is ambiguous.
 **Entry** — one usable line of a stem dictionary, `stem⇥code⇥note`, turned into an anchored pattern (`dictionary::Entry`).
 
 **Declension code** — the label after the stem (`adj_1a`, `n_d2_m_1a`, `v_irr`): the key of an ending regex in
-`morphology.tsv`, appended to the stem. No code, or an empty ending, means the stem is a whole word.
+`morphology.tsv`, appended to the stem. No code, or an empty ending, means the stem is a whole word. A row whose code
+begins with «не+» gives the endings that the stems of that code also take with «не» in front («непрощённый»).
 
 **Rule book** — the parsed and compiled form of all rule groups (`RuleBook`), built once at page load.
 

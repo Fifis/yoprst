@@ -18,10 +18,11 @@
 //! patterns are then run individually, to locate their `yoN` groups. The individual regexes are compiled lazily, on
 //! first use, since most of the several thousand entries never match a given text.
 //!
-//! Common words are matched against the lower-cased span, proper names against the span as written. A span in
-//! capitals (at least two letters, none lower-case) is processed only if the [`ALL_CAPS`] setting is enabled; proper
-//! names are then also tried with a capital first letter in each part («ПУГАЧЕВ» → «Пугачев») and wholly in lower
-//! case (entries such as «пугачёвщин»). All these forms keep the byte offsets of the original text.
+//! Common words are matched against the lower-cased span, proper names against the span as written and, if it has a
+//! capital, also in lower case: the derivatives of names («пугачёвщин», «королёвск») are entered so. A span in capitals
+//! (at least two letters, none lower-case) is processed only if the [`ALL_CAPS`] setting is enabled; proper names are
+//! then tried with a capital first letter in each part («ПУГАЧЕВ» → «Пугачев») instead of as written. All these forms
+//! keep the byte offsets of the original text.
 //!
 //! # Claims
 //!
@@ -389,9 +390,13 @@ impl RuleBook {
                 if in_capitals {
                     let title_cased = title_case_same_length(&lowered);
                     matched |= self.collect_hits(pass, &self.proper, &title_cased, &span, word, &written_yo, claims);
-                    matched |= self.collect_hits(pass, &self.proper, &lowered, &span, word, &written_yo, claims);
                 } else {
                     matched |= self.collect_hits(pass, &self.proper, &original, &span, word, &written_yo, claims);
+                }
+                // The derivatives of names stand in the dictionaries in lower case («пугачёвщин», «королёвск»), but
+                // they also begin sentences and belong to names themselves («Королёвский район»).
+                if original != lowered {
+                    matched |= self.collect_hits(pass, &self.proper, &lowered, &span, word, &written_yo, claims);
                 }
                 if matched && !span.gaps.is_empty() {
                     recognised_across_gap = true;
@@ -799,8 +804,8 @@ mod tests {
             ("Берн-Джонс", "Бёрн-Джонс"),
             ("Тема урока", "Т[е|ё]ма урока"),
             ("тема", "тема"),
-            // A lower-case entry in a proper-name dictionary matches only lower case (to be decided by the owner).
-            ("пугачевщина, Пугачевщина", "пугачёвщина, Пугачевщина"),
+            // A lower-case entry in a proper-name dictionary also matches a capitalised word; not the other way round.
+            ("пугачевщина, Пугачевщина", "пугачёвщина, Пугачёвщина"),
             // Words in capitals: common words in lower case, proper names title-cased or lower-cased.
             ("САМОЛЕТ", "САМОЛЁТ"),
             ("ВСЕ", "ВС[Е|Ё]"),

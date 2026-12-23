@@ -3,7 +3,8 @@
 //! Turns the lines of a stem dictionary (`dictionary/dict-*.txt`) and the endings of `dictionary/morphology.tsv`
 //! into regular-expression patterns, as `dictionary/Ё-техзадание.md` prescribes:
 //!
-//! 1. the declension code after the stem is replaced by the ending regex of that code, by plain concatenation;
+//! 1. the declension code after the stem is replaced by the ending regex of that code, by plain concatenation; if
+//!    the table also has the code with «не+» before it, the stem may begin with «не» and then takes those endings;
 //! 2. every ё outside square brackets — in the stem or in the ending — becomes a numbered named group
 //!    `(?P<yo1>[её])`, `(?P<yo2>[её])`, …; so does a manual class `[её]` (written in the `*-yo-ye` dictionaries);
 //! 3. every other group becomes non-capturing: `(…)` → `(?:…)`;
@@ -102,7 +103,14 @@ pub fn parse_dictionary(
             },
         };
 
-        let (pattern, targets) = build_pattern(stem, ending);
+        // A participle also takes «не-», but in its full forms alone («непрощённый», «не прощён»), so the table lists
+        // their endings separately, under the code of the participle with «не+» before it.
+        let ending = match code.and_then(|code| morphology.ending(&format!("не+{code}"))) {
+            Some(full_ending) => format!("{ending}|не{stem}{full_ending}"),
+            None => ending.to_string(),
+        };
+
+        let (pattern, targets) = build_pattern(stem, &ending);
         if targets == 0 && needs_target {
             warnings.push(format!("{file}:{line}: ни «ё», ни «[её]» — нечего восстанавливать: «{source}»"));
             continue;
@@ -225,7 +233,9 @@ mod tests {
         adj_1a\t((ы([йех]|ми?)|о(го|му?|[еюй])|ая|ую)|[аоы])?\tприл. тип 1а\tувёртливый\n\
         v_8b/b, ё_g\t(е(чь|г(ут?|л[аои]|и(те)?)|жё(м(те)?|те?|шь))|ёг(ши)?)(с[ья])?\tгл.\tберечь\n\
         broken\t(а\tнезакрытая скобка\t—\n\
-        v_irr\t\tгл. нерег.\tреветь\n";
+        v_irr\t\tгл. нерег.\tреветь\n\
+        p_p_b\tён(ный)?\tприч.\tпрощённый\n\
+        не+p_p_b\tённый\tприч. с «не-»\tнепрощённый\n";
 
     #[test]
     fn patterns_are_glued_numbered_and_anchored() {
@@ -288,6 +298,18 @@ mod tests {
         // No target, unknown code, and spaces instead of a tab.
         let lines: Vec<&str> = warnings.iter().map(|w| w.split(' ').next().unwrap()).collect();
         assert_eq!(lines, ["test.txt:8:", "test.txt:9:", "test.txt:10:"], "{warnings:?}");
+    }
+
+    #[test]
+    fn participles_take_ne_in_their_full_forms_only() {
+        let morphology = Morphology::parse(MORPHOLOGY, &mut Vec::new());
+        const DICTIONARY: &str = "(по|у)мощ\tp_p_b\nёрнич\tadj_1a\n";
+        let entries = parse_dictionary("test.txt", DICTIONARY, &morphology, true, true, &mut Vec::new());
+        // «помощён», «помощённый», «непомощённый», but not «непомощён»; every ё keeps a number of its own.
+        assert_eq!(entries[0].pattern, "^(?:(?:по|у)мощ(?P<yo1>[её])н(?:ный)?|не(?:по|у)мощ(?P<yo2>[её])нный)$");
+        assert_eq!(entries[0].targets, 2);
+        // A code without a «не+» row is unaffected.
+        assert!(!entries[1].pattern.contains("не"));
     }
 
     #[test]

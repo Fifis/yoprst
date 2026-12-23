@@ -8,7 +8,7 @@ compiled from Rust. Nothing runs on the server; no text leaves the browser.
 | File | Responsibility |
 |---|---|
 | `src/rules.rs` | Linguistic data: the rule groups (`RULES`), one per stem dictionary of `dictionary/` embedded with `include_str!` (id, title, hover description, kind, proper names or not, default state); the settings (`SETTINGS`: check of written ё `CHECK_YO`, broken words `BROKEN_WORDS`, confirmation of proper names `CONFIRM_PROPER`, words in capitals `ALL_CAPS`), switched like rule groups; `morphology.tsv` as `MORPHOLOGY`; a small rule table for unit tests. |
-| `src/dictionary.rs` | Parses `morphology.tsv` and the stem dictionaries (`stem⇥code⇥note`, comments, blank lines), glues stem and ending, turns each ё and each manual `[её]` into `(?P<yoN>[её])`, other groups into `(?:…)`, and anchors `^(?:…)$`. Malformed lines become warnings. |
+| `src/dictionary.rs` | Parses `morphology.tsv` and the stem dictionaries (`stem⇥code⇥note`, comments, blank lines), glues stem and ending (and, for a code that the table also lists with «не+» before it, «не», stem, and that ending), turns each ё and each manual `[её]` into `(?P<yoN>[её])`, other groups into `(?:…)`, and anchors `^(?:…)$`. Malformed lines become warnings. |
 | `src/formats.rs` | The four formats (plain text, Markdown, HTML, LaTeX): `markup_spans` of HTML and LaTeX, and the conversion of the result between formats (`convert`, `convert_pieces`). Shared verbatim with the reflower, adapted from ШиК. |
 | `src/markup.rs` | The page's `Format` (from `formats`) and `protected_spans`: in HTML and LaTeX those of `formats::markup_spans`; in Markdown, front matter, fenced and indented code, code spans, link destinations, autolinks and bare addresses, reference and footnote labels, and HTML tags; in every format, words with a stress mark, in whatever notation the format has for it (`stressed_word`). |
 | `src/engine.rs` | Compiles the entries once (`RuleBook::compile_all`) into two `RegexSet`s, common words and proper names; individual regexes are compiled lazily. `RuleBook::examine` cuts the text into words and their hyphen-separated runs (joining words broken by a hyphen and spaces), matches common words in lower case and proper names as written (words in capitals also title-cased and lower-cased; with the check of written ё also read with е), collects the claims of the entries on each letter е or ё outside the protected spans (see «Which entry prevails»), and resolves them into one candidate per letter (`ObligatoryYo`, `ObligatoryYe`, or `Ambiguous`), with the number of broken words; `find_candidates` returns the candidates alone. |
@@ -53,12 +53,15 @@ dictionary, and nothing is cut out of the obligatory pattern by hand. Four rules
    «темным-темно» keeps its е although «тёмным» is certain. The entries of the «е» dictionaries hold their letters in
    the same way («хай-тек» against «тёк»), whether or not their group is enabled.
 
-Two consequences for whoever edits the dictionaries:
+Three consequences for whoever edits the dictionaries:
 
 * An ambiguous line must not be deleted as superfluous because an obligatory entry covers the same word: it is the
   ambiguous line that prevents a silent ё.
 * In an ambiguous line every «ё» is a question. A certain ё of the same word is therefore written as a dot
   (`ж[её]лтощ.к`), and an obligatory entry must supply it (`желтощёк`); otherwise that letter is silently left as е.
+* A lower-case entry of a proper-name dictionary (`королёвск`, `пугачёвщин`) also matches a capitalised word
+  («Королёвский район»), whereas a capitalised entry (`Тём`) never matches a lower-case word. A new name should be tried
+  at the beginning of a sentence: «Дарена» may also be a participle; then the name belongs to `dict-proper-yo-ye.txt`.
 
 ## Data flow
 
@@ -91,8 +94,6 @@ Two consequences for whoever edits the dictionaries:
 * A word with a stress mark is left as written, so «трехэта́жный» keeps its «е», although the mark says nothing about it.
   In a hyphenated word only the marked part is left alone («взлетно-поса́дочная» → «взлётно-поса́дочная»). An apostrophe
   («нагнета'л») or a vowel in bold type is not taken for a stress mark and still cuts the word.
-* A lower-case entry of a proper-name dictionary (`пугачёвщин`) does not match a capitalised word (owner's decision
-  pending).
 * Each set may compile to 32 MiB (`SET_SIZE_BYTES`); the default 10 MiB refuses the common words, which need 18.5 MiB.
   Its lazy-automaton cache may grow to 32 MiB (`SET_CACHE_BYTES`); the default 2 MiB made matching a hundred times
   slower. Both have to grow with the dictionary: when they are too small, compilation fails or matching slows down.

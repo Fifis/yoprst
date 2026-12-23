@@ -178,6 +178,21 @@ fn words_of_the_2026_list() {
         // Single forms that the types lacked: imperatives in -мте, gerunds in -вши, comparatives in -ей.
         ("начнемте, пойдемте, дернувши", "начнёмте, пойдёмте, дёрнувши"),
         ("осведомленней, просвещеннее", "осведомлённей, просвещённее"),
+        // Headwords of Zaliznyak that no entry covered (F038), and single forms of theirs.
+        ("свертыш, заческа, желтозерный, бомбежный", "свёртыш, зачёска, желтозёрный, бомбёжный"),
+        ("полуверст, скирдомет, кондакарем", "полувёрст, скирдомёт, кондакарём"),
+        ("закопченность, перенапряженность", "закопчённость, перенапряжённость"),
+        // The variant in -ье of the verbal nouns, and compounds that had only one of the two numerals (F038).
+        ("подергиванья, трехлетье, четырехстишье", "подёргиванья, трёхлетье, четырёхстишье"),
+        ("трехполярный, четырехгодовой, четырехступенный", "трёхполярный, четырёхгодовой, четырёхступенный"),
+        // «Двухвостый» is spelt with one «х»; its counterparts occur with one and with two.
+        ("трехвостый, треххвостый, треххолмие", "трёхвостый, трёххвостый, трёххолмие"),
+        // Familiar names and their derivatives (F038); «Ленка» is no form of «Лёнька».
+        ("Ленька, Ленькин, Ленка, Артемка, Федорыч", "Лёнька, Лёнькин, Ленка, Артёмка, Фёдорыч"),
+        ("Потебней, Хейзинги, Гнездово, Пустозерский", "Потебнёй, Хёйзинги, Гнёздово, Пустозёрский"),
+        ("Бьерн, Монтре, Новоселовка, Сакре-Кер", "Бьёрн, Монтрё, Новосёловка, Сакре-Кёр"),
+        // «Дёж» is the genitive plural of «дежа», but not a part of this name.
+        ("деж, Георгиу-Деж", "дёж, Георгиу-Деж"),
     ];
     for (input, expected) in cases {
         assert_eq!(render(input, &all_ids()), *expected, "input: {input}");
@@ -225,7 +240,8 @@ fn ambiguous_forms_of_full_paradigms() {
         ("стремит, стремится", "стр[е|ё]мит, стремится"),
         // Twins found by taking the dots off the words of the Wiktionary (F035): other words, …
         ("тех, причем, своем, лес, королева", "т[е|ё]х, прич[е|ё]м, сво[е|ё]м, л[е|ё]с, корол[е|ё]ва"),
-        ("Серена, Тед, Негош", "Сер[е|ё]на, Т[е|ё]д, Н[е|ё]гош"),
+        // («Серена» has two doubtful letters: «Сёрена» of «Сёрен», «Серёна» the river, and «Сере́на» the name; F038)
+        ("Серена, Тед, Негош", "С[е|ё]р[е|ё]на, Т[е|ё]д, Н[е|ё]гош"),
         // … variants of the same word, …
         ("акушерка, вахтер, комбайнерша", "акуш[е|ё]рка, вахт[е|ё]р, комбайн[е|ё]рша"),
         ("засеченный, рассеченный, взрыкнет", "засеч[е|ё]нный, рассечённый, взрыкн[е|ё]т"),
@@ -234,6 +250,12 @@ fn ambiguous_forms_of_full_paradigms() {
         // Capitalised, these may be forms of names («Семённа», «Чёрч», «Лёвка»); in lower case there is nothing to ask.
         ("Семенной, Черчу, Левкой", "Сем[е|ё]нной, Ч[е|ё]рчу, Л[е|ё]вкой"),
         ("семенной, черчу, левкой", "семенной, черчу, левкой"),
+        // Words of F038 with a variant in Zaliznyak or with a twin: a diminutive, an alloy, a participle, a mineral.
+        ("безвесельный, пелесый, разметчик", "безв[е|ё]сельный, пел[е|ё]сый, разм[е|ё]тчик"),
+        ("Темка, Алфер, Дарена, Сера", "Т[е|ё]мка, Алф[е|ё]р, Дар[е|ё]на, С[е|ё]ра"),
+        ("темка, алфер, дарена, сера", "темка, алфер, дарена, сера"),
+        // The lake and the ancient country are spelt with е; the reedy backwater and the noise-maker raise a question.
+        ("Ильменем, ильменем, Шумер, шумер", "Ильменем, ильмен[е|ё]м, Шумер, шум[е|ё]р"),
     ];
     for (input, expected) in cases {
         assert_eq!(render(input, &all_ids()), *expected, "input: {input}");
@@ -262,6 +284,41 @@ fn corrected_types_of_older_entries() {
         ("выкорчеван, выметан, подметен, остережена", "выкорчеван, выметан, подметён, остережена"),
         ("поналег, приотлег, наслег", "поналёг, приотлёг, наслег"),
         ("найденный, обретший, дешевейший", "найденный, обретший, дешевейший"),
+    ];
+    for (input, expected) in cases {
+        assert_eq!(render(input, &all_ids()), *expected, "input: {input}");
+    }
+}
+
+#[test]
+fn participles_with_the_prefix_ne() {
+    // (input, expected rendering): «не-» is added by the «не+…» rows of morphology.tsv, in the full forms only (F038).
+    let cases: &[(&str, &str)] = &[
+        ("непрощенный, неподключенными, незамерзшее", "непрощённый, неподключёнными, незамёрзшее"),
+        ("некрученая, непокоренных", "некручёная, непокорённых"),
+        // Where the participle itself is asked about, or coincides with an adjective once «не-» stands before it.
+        ("несовершенный, непочтенный", "несоверш[е|ё]нный, непочт[е|ё]нный"),
+        // The short forms belong to adjectives («неприли́чен», «незаме́тен»).
+        ("неприличен, несложен, незаметен, невинен", "неприличен, несложен, незаметен, невинен"),
+        // Adjectives whose stem looks like that of a participle.
+        ("некоренные, нетленный, несравненный", "некоренные, нетленный, несравненный"),
+    ];
+    for (input, expected) in cases {
+        assert_eq!(render(input, &all_ids()), *expected, "input: {input}");
+    }
+}
+
+#[test]
+fn derivatives_of_names_with_a_capital() {
+    // (input, expected rendering): the dictionaries have these entries in lower case, but a capital is usual (F038).
+    let cases: &[(&str, &str)] = &[
+        ("Буденновка, буденновка", "Будённовка, будённовка"),
+        ("Кельнский собор, кельнский", "Кёльнский собор, кёльнский"),
+        ("Королевский, Рублевское", "Корол[е|ё]вский, Рубл[е|ё]вское"),
+        // «Лёнин» is the possessive of «Лёня»: a word with two readings is asked about, however rare one of them is.
+        ("Ленин, ленин", "Л[е|ё]нин, л[е|ё]нин"),
+        // Names that are always spelt with е are not claimed by the derivatives.
+        ("Киев, Одер, Ленинград", "Киев, Одер, Ленинград"),
     ];
     for (input, expected) in cases {
         assert_eq!(render(input, &all_ids()), *expected, "input: {input}");
