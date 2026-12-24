@@ -2,9 +2,14 @@
 //! restored, flagged, or left alone as they should be. The unit tests of the engine use a small fixed rule table;
 //! these cases follow the dictionaries and are the place for regression examples of dictionary errors.
 
+use std::collections::BTreeSet;
+use std::iter::Peekable;
+use std::str::Chars;
+
+use yoprst::dictionary::{parse_dictionary, Morphology};
 use yoprst::engine::{with_ye, with_yo, RuleBook};
 use yoprst::markup::{protected_spans, Format};
-use yoprst::rules::{RuleKind, ALL_CAPS, BROKEN_WORDS, CHECK_YO, CONFIRM_PROPER, RULES, SETTINGS};
+use yoprst::rules::{RuleKind, ALL_CAPS, BROKEN_WORDS, CHECK_YO, CONFIRM_PROPER, MORPHOLOGY, RULES, SETTINGS};
 
 /// The rule book is compiled once for all tests of this file (it takes a second or two in a debug build).
 fn book() -> &'static RuleBook {
@@ -479,6 +484,104 @@ fn proper_names_can_be_confirmed() {
 fn proper_names_can_be_disabled_independently() {
     let common_only = vec!["yo".to_string(), "yo-ye".to_string(), ALL_CAPS.id.to_string()];
     assert_eq!(render("Артем и вертолет", &common_only), "Артем и вертолёт");
+}
+
+/// All strings that a pattern matches. The dictionaries write patterns with letters, classes without ranges, groups,
+/// alternatives, and «?», so the list is finite; other signs are refused, since the count would be wrong.
+fn forms(pattern: &str) -> BTreeSet<String> {
+    assert!(!pattern.contains(['*', '+', '{', '.', '\\', '^', '$']), "cannot list the forms of {pattern}");
+    alternatives(&mut pattern.chars().peekable())
+}
+
+/// Reads the alternatives of one group, up to its closing bracket or the end of the pattern.
+fn alternatives(pattern: &mut Peekable<Chars>) -> BTreeSet<String> {
+    let mut finished = BTreeSet::new();
+    let mut branch = BTreeSet::from([String::new()]);
+    while let Some(sign) = pattern.next() {
+        // What can stand in this place: the strings of a group, the letters of a class, or a single letter.
+        let mut options = match sign {
+            ')' => break,
+            '|' => {
+                finished.append(&mut branch);
+                branch.insert(String::new());
+                continue;
+            }
+            '(' => alternatives(pattern),
+            '[' => pattern.by_ref().take_while(|letter| *letter != ']').map(String::from).collect(),
+            letter => BTreeSet::from([letter.to_string()]),
+        };
+        if pattern.next_if_eq(&'?').is_some() {
+            options.insert(String::new());
+        }
+        let mut longer = BTreeSet::new();
+        for start in &branch {
+            for end in &options {
+                longer.insert(format!("{start}{end}"));
+            }
+        }
+        branch = longer;
+    }
+    finished.append(&mut branch);
+    finished
+}
+
+/// The fifth column of `morphology.tsv` is quoted in public, so it must follow every change of a pattern.
+#[test]
+fn the_table_states_how_many_forms_each_pattern_matches() {
+    // The ten forms of «амёба», among them the one without an ending, which two of the «?» allow.
+    let listed = ["", "а", "ам", "ами", "ах", "е", "ой", "ою", "у", "ы"];
+    assert!(forms("(а(ми?|х)?|[уеы]|о[йю])?").iter().eq(listed));
+    // A string that two alternatives produce counts once.
+    assert!(forms("(а|ам?)и?").iter().eq(["а", "аи", "ам", "ами"]));
+
+    let mut wrong = Vec::new();
+    for line in MORPHOLOGY.lines().skip(1).filter(|line| !line.is_empty() && !line.starts_with('#')) {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let count = forms(fields[1]).len().to_string();
+        if fields.get(4) != Some(&count.as_str()) {
+            wrong.push(format!("{}: {count}, not {:?}", fields[0], fields.get(4)));
+        }
+    }
+    assert!(wrong.is_empty(), "numbers to correct in the column «forms» of morphology.tsv:\n{}", wrong.join("\n"));
+}
+
+/// Prints the size of the dictionaries of ё, which the page quotes (`about.size` in web/i18n/): the patterns and the
+/// words, as typed without the dots, that they match.
+/// Run with `cargo test --test dictionaries -- --ignored --nocapture totals`.
+#[test]
+#[ignore]
+fn totals() {
+    let morphology = Morphology::parse(MORPHOLOGY, &mut Vec::new());
+    let (mut patterns, mut endless) = (0, 0);
+    let (mut words, mut words_once) = (BTreeSet::new(), BTreeSet::new());
+    for rule in RULES.iter().filter(|rule| rule.kind != RuleKind::ObligatoryYe) {
+        for entry in parse_dictionary(rule.file, rule.contents, &morphology, false, true, &mut Vec::new()) {
+            patterns += 1;
+            // What «жёлто-[а-яё-]+» matches cannot be counted.
+            if entry.pattern.contains(['*', '+']) {
+                endless += 1;
+                continue;
+            }
+            // Back from the finished pattern to plain groups and ё; a dot in a stem stands for a second, certain ё.
+            let mut pattern = entry.pattern.replace(['^', '$'], "").replace("(?:", "(").replace('.', "ё");
+            for number in 1..=entry.targets {
+                pattern = pattern.replace(&format!("(?P<yo{number}>[её])"), "ё");
+                pattern = pattern.replace(&format!("(?P<yo{number}>[ЕЁ])"), "Ё");
+            }
+            let entry_forms = forms(&pattern);
+            for form in entry_forms.iter().filter(|form| form.contains(['ё', 'Ё'])) {
+                let word = form.replace('ё', "е").replace('Ё', "Е");
+                // The patterns of verbs accept «-ся» and «-сь» after any ending, though only one of the two is Russian.
+                let twin = form.strip_suffix("сь").map(|start| format!("{start}ся"));
+                if !twin.is_some_and(|twin| entry_forms.contains(&twin)) {
+                    words_once.insert(word.clone());
+                }
+                words.insert(word);
+            }
+        }
+    }
+    println!("{patterns} patterns, {endless} of them without an end and left out of the count");
+    println!("{} words; {} if «-ся» and «-сь» count once", words.len(), words_once.len());
 }
 
 /// Timing on a longer text; run with `cargo test --release -- --ignored --nocapture`.

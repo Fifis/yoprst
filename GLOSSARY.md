@@ -10,7 +10,8 @@ obligatory and an ambiguous entry alike is ambiguous.
 
 **Declension code** — the label after the stem (`adj_1a`, `n_d2_m_1a`, `v_irr`): the key of an ending regex in
 `morphology.tsv`, appended to the stem. No code, or an empty ending, means the stem is a whole word. A row whose code
-begins with «не+» gives the endings that the stems of that code also take with «не» in front («непрощённый»).
+begins with «не+» gives the endings that the stems of that code also take with «не» in front («непрощённый»). The last
+column of the table is the number of forms: the different strings that the regex matches, the empty one included.
 
 **Rule book** — the parsed and compiled form of all rule groups (`RuleBook`), built once at page load.
 

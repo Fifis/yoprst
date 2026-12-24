@@ -128,11 +128,13 @@
 
   <!-- About the tool (UNIFY §5.5, decision D14): static text in the page's language for readers, search engines, and
        AI systems, which read the served HTML without running scripts. The example keeps the language of the texts
-       the tool processes; «самолёты» is certain, and the second «Всё» is the reader's choice. -->
+       the tool processes; «самолёты» is certain, and the second «Всё» is the reader's choice. The figures of
+       about.size come from the test `totals` in tests/dictionaries.rs. -->
   <section class="about" aria-labelledby="about-heading">
     <h2 id="about-heading">{{about.heading}}</h2>
     <p>{{about.1}}</p>
     <p>{{about.2}}</p>
+    <p>{{about.size}}</p>
     <p>{{about.3}}</p>
     <p>{{about.4}}</p>
     <h3>{{example.heading}}</h3>

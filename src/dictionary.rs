@@ -39,8 +39,9 @@ pub struct Entry {
 }
 
 impl Morphology {
-    /// Reads the TSV table (code, ending regex, note, examples). The header line, comment lines beginning with «#»,
-    /// and blank lines are skipped. Endings that do not compile are dropped with a warning.
+    /// Reads the TSV table (code, ending regex, note, examples, number of forms), of which only the first two columns are
+    /// used. The header line, comment lines beginning with «#», and blank lines are skipped. Endings that do not compile
+    /// are dropped with a warning.
     pub fn parse(text: &'static str, warnings: &mut Vec<String>) -> Morphology {
         let mut endings = HashMap::new();
         for (index, raw) in text.lines().enumerate() {
