@@ -18,7 +18,8 @@ pub enum RuleKind {
     Ambiguous,
     /// The spelling with е is obligatory (афера, опека): an ё written in such a word is a mistake and becomes е.
     /// These groups act only on words already written with ё, and only when [`CHECK_YO`] is enabled. Besides, a proper
-    /// name listed there («Киев») is always out of reach of the common words («киёв»).
+    /// name listed there («Киев») is always out of reach of the common words («киёв»), and a common word
+    /// («трехнотерии») of the obligatory entries (the rule for «трёх-»).
     ObligatoryYe,
 }
 

@@ -46,14 +46,15 @@ dictionary, and nothing is cut out of the obligatory pattern by hand. Four rules
 2. **A disabled ambiguous group keeps its words.** Nobody is asked, but the letters are *reserved*: obligatory entries
    of the same sort (common words or proper names) leave them as written, so «берег» does not become «берёг». The sorts
    are kept apart, or the surname «Тёплых» would hold back the adjective «тёплых».
-3. **A name spelt with е is not a common word.** The words of `dict-proper-ye.txt` («Киев») are out of reach of the
-   common entries («киёв»), whether or not their group is enabled.
+3. **A word spelt with е is not the one that looks like it.** The names of `dict-proper-ye.txt` («Киев») are out of
+   reach of the obligatory common entries («киёв»), and so are the common words of `dict-ye.txt` («трехнотерии», against
+   the open entry for «трёх-»), whether or not their group is enabled.
 4. **The whole before its parts.** The runs of a hyphenated word are examined from the longest to the shortest, and a
    letter claimed by a longer run is closed to shorter ones: «тёмно-синий» is certain although «темно» is ambiguous, and
    «темным-темно» keeps its е although «тёмным» is certain. The entries of the «е» dictionaries hold their letters in
    the same way («хай-тек» against «тёк»), whether or not their group is enabled.
 
-Three consequences for whoever edits the dictionaries:
+Four consequences for whoever edits the dictionaries:
 
 * An ambiguous line must not be deleted as superfluous because an obligatory entry covers the same word: it is the
   ambiguous line that prevents a silent ё.
@@ -62,6 +63,9 @@ Three consequences for whoever edits the dictionaries:
 * A lower-case entry of a proper-name dictionary (`королёвск`, `пугачёвщин`) also matches a capitalised word
   («Королёвский район»), whereas a capitalised entry (`Тём`) never matches a lower-case word. A new name should be tried
   at the beginning of a sentence: «Дарена» may also be a participle; then the name belongs to `dict-proper-yo-ye.txt`.
+* One open entry of `dict-yo.txt` covers every word that begins with «трёх-» or «четырёх-», so a compound needs no line
+  of its own. Only a stem with a second ё must be added to those that the entry lists («трёхщёточный»), and a word whose
+  «трех-» is not the numeral to the «е» dictionaries («трехнотерии», «Трехолт»).
 
 ## Data flow
 

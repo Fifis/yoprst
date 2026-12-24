@@ -163,8 +163,6 @@ fn words_of_the_2026_list() {
         ("четырехсотрублевая, четырехпролетный", "четырёхсотрублёвая, четырёхпролётный"),
         ("четырехзамещенный, четырехзамещено", "четырёхзамещённый, четырёхзамещено"),
         ("четырехэтажек, четырехклинок, четырехлеток", "четырёхэтажек, четырёхклинок, четырёхлеток"),
-        // A formation for one occasion is left to the search for parts of words.
-        ("четырехэкранный", "четырехэкранный"),
         ("перенес, превознес, соотнес", "перенёс, превознёс, соотнёс"),
         // The unstressed ending of the names of type 2a (the ё of the stem is asked about since F035: «лень», «Лель»).
         ("Леней, Лелей", "Л[е|ё]ней, Л[е|ё]лей"),
@@ -190,8 +188,8 @@ fn words_of_the_2026_list() {
         // The variant in -ье of the verbal nouns, and compounds that had only one of the two numerals (F038).
         ("подергиванья, трехлетье, четырехстишье", "подёргиванья, трёхлетье, четырёхстишье"),
         ("трехполярный, четырехгодовой, четырехступенный", "трёхполярный, четырёхгодовой, четырёхступенный"),
-        // «Двухвостый» is spelt with one «х»; its counterparts occur with one and with two.
-        ("трехвостый, треххвостый, треххолмие", "трёхвостый, трёххвостый, трёххолмие"),
+        // «Двухвостый» is spelt with one «х»; its counterparts occur with one, which may be «тре-», and with two.
+        ("трехвостый, треххвостый, треххолмие", "тр[е|ё]хвостый, трёххвостый, трёххолмие"),
         // Familiar names and their derivatives (F038); «Ленка» is no form of «Лёнька».
         ("Ленька, Ленькин, Ленка, Артемка, Федорыч", "Лёнька, Лёнькин, Ленка, Артёмка, Фёдорыч"),
         ("Потебней, Хейзинги, Гнездово, Пустозерский", "Потебнёй, Хёйзинги, Гнёздово, Пустозёрский"),
@@ -314,6 +312,37 @@ fn participles_with_the_prefix_ne() {
 }
 
 #[test]
+fn compounds_with_three_and_four() {
+    // (input, expected rendering): one rule covers all words with «трёх-» and «четырёх-», listed or not (F043).
+    let cases: &[(&str, &str)] = &[
+        ("трехротый, четырехрозеточный, четырехэкранный", "трёхротый, четырёхрозеточный, четырёхэкранный"),
+        ("трехшаг, трехслойно, трехмерен, о трехстах", "трёхшаг, трёхслойно, трёхмерен, о трёхстах"),
+        ("Трехротый, ЧЕТЫРЕХРОТЫЙ, двух- и трехротый", "Трёхротый, ЧЕТЫРЁХРОТЫЙ, двух- и трёхротый"),
+        // After other numerals, and after each other.
+        ("двадцатитрехкилограммовый, стотрехметровый", "двадцатитрёхкилограммовый, стотрёхметровый"),
+        ("трехсотчетырехлитровый, трехчетырехдневный", "трёхсотчетырёхлитровый, трёхчетырёхдневный"),
+        // A second ё is restored in the stems that the rule names.
+        ("трехщеточный, тридцатичетырехколесный", "трёхщёточный, тридцатичетырёхколёсный"),
+        ("четырехзвездник, трехозерный", "четырёхзвёздник, трёхозёрный"),
+        ("трехперсток, трехрассеченные", "трёхпёрсток, трёхрассечённые"),
+        ("трехзерный, трехзерновой", "трёхзёрный, трёхзерновой"),
+        // The numerals themselves and the shortest words have entries of their own.
+        ("трех, четырех, трехой", "трёх, четырёх, трёхой"),
+        // Where «трех-» is not «три», the «е» dictionaries hold the word.
+        ("Трехины, трехнотерии, трехманнитом", "Трехины, трехнотерии, трехманнитом"),
+        ("Дэнни Трехо, Арне Трехолта, Трехлебовым", "Дэнни Трехо, Арне Трехолта, Трехлебовым"),
+        ("в Трехонетове, Трехеви, Жана Трехета", "в Трехонетове, Трехеви, Жана Трехета"),
+        // In these it is the second letter that is ё.
+        ("Трехалево, Трехалевская волость, Трехейе", "Трехалёво, Трехалёвская волость, Трехёйе"),
+        // Words and names that have both readings are asked about.
+        ("трехвостка, Трехденево, Трехлетову", "тр[е|ё]хвостка, Тр[е|ё]хденево, Тр[е|ё]хлетову"),
+    ];
+    for (input, expected) in cases {
+        assert_eq!(render(input, &all_ids()), *expected, "input: {input}");
+    }
+}
+
+#[test]
 fn derivatives_of_names_with_a_capital() {
     // (input, expected rendering): the dictionaries have these entries in lower case, but a capital is usual (F038).
     let cases: &[(&str, &str)] = &[
@@ -423,6 +452,9 @@ fn letters_already_written_as_yo() {
         ("усёнки, усёнка", "ус[е|ё]нки, усенка", "усёнки, усёнка"),
         // A misplaced ё in a known word.
         ("вёртолет", "в[е|ё]ртолёт", "вёртолет"),
+        // The exceptions to the rule for «трёх-»: a name is put right, a word that the rule covers is asked about.
+        ("Дэнни Трёхо, трёхнотерии", "Дэнни Трехо, тр[е|ё]хнотерии", "Дэнни Трёхо, трёхнотерии"),
+        ("трёхщёточный, четырёхрозеточный", "трёхщёточный, четырёхрозеточный", "трёхщёточный, четырёхрозеточный"),
     ];
     for (input, with_check, without_check) in cases {
         assert_eq!(render(input, &all_ids()), *with_check, "input: {input}");

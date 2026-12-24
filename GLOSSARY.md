@@ -46,7 +46,11 @@ addresses and LaTeX verbatim text, formulae, and comments.
 **Obligatory ё** — rule kind `ObligatoryYo`: the ё spelling is the only correct one; applied without asking.
 
 **Obligatory е** — rule kind `ObligatoryYe` (`dict-ye.txt`, `dict-proper-ye.txt`): a word written with е, never ё
-(афера, гренадер); a written ё in it becomes е without asking, only with the check of written ё.
+(афера, гренадер); a written ё in it becomes е without asking, only with the check of written ё. An obligatory entry
+of a common word cannot put ё into it, which makes these two files the place for the exceptions to an open entry.
+
+**Open entry** — an entry of `dict-yo.txt` that accepts any continuation (`[а-яё]+`), such as the one for «трёх-» and
+«четырёх-»: it also covers words that no dictionary lists («трёхротый»). What it matches cannot be counted.
 
 **Check of written ё** — setting «Проверять имеющиеся «ё»» (`CHECK_YO`, on by default): letters already written as ё
 are examined as well; a correct one is left alone, one in an «е» word is replaced, one in an ambiguous word is asked

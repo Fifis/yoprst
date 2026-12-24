@@ -34,7 +34,9 @@
 //! may therefore give its full Zaliznyak type («беречь»: берёг), as long as the forms that coincide with other words
 //! («берег») stand in an ambiguous dictionary. When the group of that dictionary is disabled, nobody is asked, but its
 //! words stay *reserved*: the obligatory entries of the same sort (common words or proper names) leave them alone.
-//! Likewise, a name listed in the «е» dictionary of proper names («Киев») is out of reach of the common words («киёв»).
+//! Likewise, a name listed in the «е» dictionary of proper names («Киев») is out of reach of the common words («киёв»),
+//! and a common word listed in the other («трехнотерии») is out of reach of the obligatory ones. An entry as broad as
+//! «трёх-» with any continuation has its exceptions there.
 //!
 //! The runs of parts of a hyphenated word are examined from the longest to the shortest, and a letter claimed by a
 //! longer run is out of reach of the entries for a shorter one: «тёмно-синий» is not the doubtful word «темно», nor
@@ -163,6 +165,8 @@ struct Claims {
     reserved: HashSet<(usize, bool)>,
     /// Letters of proper names that are spelt with е.
     names_with_ye: HashSet<usize>,
+    /// Letters of common words that are spelt with е.
+    words_with_ye: HashSet<usize>,
     /// The number of parts in the longest run that has claimed each letter.
     longest_run: HashMap<usize, usize>,
 }
@@ -308,6 +312,9 @@ impl RuleBook {
             if !rule.proper_names && claims.names_with_ye.contains(&target_start) {
                 continue; // «Киев», claimed only by the common word «киёв»
             }
+            if hit.strongest == Claim::Yo && !rule.proper_names && claims.words_with_ye.contains(&target_start) {
+                continue; // «трехнотерии», claimed only by the rule for the compounds with «трёх-»
+            }
             let written_yo = matches!(&text[target_start..hit.target_end], "ё" | "Ё");
             let kind = if hit.claimed_ambiguous || (hit.claimed_yo && hit.claimed_ye) {
                 RuleKind::Ambiguous
@@ -422,12 +429,17 @@ impl RuleBook {
             let kind = rule.kind;
             let is_enabled = pass.enabled[compiled.rule_index];
             // The «е» dictionaries hold the letters е of their words, whether or not their group is enabled: a name
-            // spelt with е is not the common word that looks like it, nor is «хай-тек» the sum of its parts.
+            // spelt with е is not the common word that looks like it, nor «трехнотерии» a compound with «трёх-», nor
+            // «хай-тек» the sum of its parts.
             if kind == RuleKind::ObligatoryYe {
                 for (offset, _) in haystack.match_indices(['е', 'Е']) {
                     let letter = span.to_text(offset);
-                    if claims.admit(letter, span.parts) && rule.proper_names {
-                        claims.names_with_ye.insert(letter);
+                    if claims.admit(letter, span.parts) {
+                        if rule.proper_names {
+                            claims.names_with_ye.insert(letter);
+                        } else {
+                            claims.words_with_ye.insert(letter);
+                        }
                     }
                 }
             }
@@ -1004,6 +1016,39 @@ mod tests {
             (&["common"], "Киев, набор киев", "Киев, набор киёв"),
             // Other names are not held back: «Алена» is «Алёна» rather than a case form of «Ален».
             (&["common", "names", "names-ye"], "Алена", "Алёна"),
+        ];
+        for (enabled, input, expected) in cases {
+            assert_eq!(render(&book, input, &ids(enabled), &[]), *expected, "input: {input}");
+        }
+    }
+
+    #[test]
+    fn a_common_word_spelt_with_ye_is_an_exception_to_a_broad_entry() {
+        const RULES: &[Rule] = &[
+            Rule {
+                id: "common", title: "", description: "", kind: RuleKind::ObligatoryYo, proper_names: false,
+                enabled_by_default: true, file: "common.txt", contents: "трёх[а-яё]+\n",
+            },
+            Rule {
+                id: "ye", title: "", description: "", kind: RuleKind::ObligatoryYe, proper_names: false,
+                enabled_by_default: true, file: "ye.txt", contents: "трехнотерии\nтрехвостка\n",
+            },
+            Rule {
+                id: "doubtful", title: "", description: "", kind: RuleKind::Ambiguous, proper_names: false,
+                enabled_by_default: true, file: "doubtful.txt", contents: "тр[её]хвостка\n",
+            },
+        ];
+        let book = RuleBook::compile(RULES, test_data::MORPHOLOGY).unwrap();
+        let ids = |list: &[&str]| -> Vec<String> { list.iter().map(|id| id.to_string()).collect() };
+        // (enabled groups and settings, input, expected rendering)
+        let cases: &[(&[&str], &str, &str)] = &[
+            (&["common", "ye"], "трехнотерии, Трехнотерии, трехротый", "трехнотерии, Трехнотерии, трёхротый"),
+            // Also when the group is disabled.
+            (&["common"], "трехнотерии, трехротый", "трехнотерии, трёхротый"),
+            // An ambiguous entry still asks about its word.
+            (&["common", "ye", "doubtful"], "трехвостка", "тр[е|ё]хвостка"),
+            // A written ё is claimed by both entries, so it is asked about.
+            (&["common", "ye", "check-yo"], "трёхнотерии, трёхротый", "тр[е|ё]хнотерии, трёхротый"),
         ];
         for (enabled, input, expected) in cases {
             assert_eq!(render(&book, input, &ids(enabled), &[]), *expected, "input: {input}");
