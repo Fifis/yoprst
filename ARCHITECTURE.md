@@ -67,6 +67,13 @@ Four consequences for whoever edits the dictionaries:
   of its own. Only a stem with a second ё must be added to those that the entry lists («трёхщёточный»), and a word whose
   «трех-» is not the numeral to the «е» dictionaries («трехнотерии», «Трехолт»).
 
+Besides, a base stands once under its type: a new prefix or first part goes into the group of the line that already has
+the base (`(само|верто)лёт`), and a test refuses a second line with the same base, type, and note. Words that merely
+look alike stay apart («разбережён» is from «бередить», «сбережён» from «беречь»), and so does a word whose own family
+stands together («подъёмщик» is next to «подъём», not among «приёмщик» and «заёмщик»). A stem, for its part, stops
+where its ending begins, and another test refuses it if it does not: `блёстк` with a type that adds «ка» matches only
+«блёсткка».
+
 ## Data flow
 
 1. Page load: `app.js` waits for the module (`wasmReady()`), then calls `new WebEngine()`, which parses the embedded

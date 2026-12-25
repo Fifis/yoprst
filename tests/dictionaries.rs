@@ -2,7 +2,7 @@
 //! restored, flagged, or left alone as they should be. The unit tests of the engine use a small fixed rule table;
 //! these cases follow the dictionaries and are the place for regression examples of dictionary errors.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::iter::Peekable;
 use std::str::Chars;
 
@@ -137,6 +137,22 @@ fn regressions_of_dictionary_errors() {
         ("перелетный", "перелётный"),
         ("блекнуть, поблекнуть", "бл[е|ё]кнуть, побл[е|ё]кнуть"),
         ("причесанный, отвлеченный", "причёсанный, отвлечённый"),
+        // Seven stems are gone that already held a letter of their ending («блёстк» + «ка») or were misspelt (F045):
+        // other lines give the real words, and the non-words stay as they are written.
+        ("блестка, блесточек, нахлестка, изреченный", "блёстка, блёсточек, нахлёстка, изречённый"),
+        ("подъемный, остроребрый, привнесенность", "подъёмный, острорёбрый, привнесённость"),
+        ("блесткка, блесточкка, нахлесткка, изречененный", "блесткка, блесточкка, нахлесткка, изречененный"),
+        ("подемный, отроребрый, привннесенность", "подемный, отроребрый, привннесенность"),
+        // Twelve more entries of this kind are repaired (F046); «тётонек», «подтрёпывающий», and «стартерный» were
+        // not recognised at all before.
+        ("тетонек, тетонька, подтрепывающий", "тётонек, тётонька, подтрёпывающий"),
+        ("стартерный, стартерного", "старт[е|ё]рный, старт[е|ё]рного"),
+        ("еж-рыба, еж-рыбы, картежный, поемный, рева", "ёж-рыба, ёж-рыбы, картёжный, поёмный, рёва"),
+        ("перемеженный, смеженный, вразумленный", "перемежённый, смежённый, вразумлённый"),
+        ("подсоединенный, присоединен, самолетостроение", "подсоединённый, присоединён, самолётостроение"),
+        ("задерганный, задерганна, издерганно", "задёрганный, задёрганна, издёрганно"),
+        ("картежнный, вразуменный, полтрепывающий", "картежнный, вразуменный, полтрепывающий"),
+        ("задерганнный, подединенный, тетоньек", "задерганнный, подединенный, тетоньек"),
     ];
     for (input, expected) in cases {
         assert_eq!(render(input, &all_ids()), *expected, "input: {input}");
@@ -196,6 +212,12 @@ fn words_of_the_2026_list() {
         ("Бьерн, Монтре, Новоселовка, Сакре-Кер", "Бьёрн, Монтрё, Новосёловка, Сакре-Кёр"),
         // «Дёж» is the genitive plural of «дежа», but not a part of this name.
         ("деж, Георгиу-Деж", "дёж, Георгиу-Деж"),
+        // Older and newer lines joined (F044): prefixes of both on one base, and the bare verb with its derivatives.
+        ("вертолет, авианалет, учтенный, прочтенный", "вертолёт, авианалёт, учтённый, прочтённый"),
+        ("заершенный, подвершенный, бредет, забредет", "заершённый, подвершённый, бредёт, забредёт"),
+        // Words whose own lines were dropped, since the line of an adjective or a noun covers them (F044).
+        ("изумленно, смущенно, напряженнее, расчетливее", "изумлённо, смущённо, напряжённее, расчётливее"),
+        ("объемистее, ожесточеннее, подчеркиванье", "объёмистее, ожесточённее, подчёркиванье"),
     ];
     for (input, expected) in cases {
         assert_eq!(render(input, &all_ids()), *expected, "input: {input}");
@@ -417,6 +439,102 @@ fn adjectives_stand_next_to_their_surnames() {
         }
     }
     assert!(pairs > 1500, "only {pairs} pairs");
+}
+
+/// Words with the same base, type, and note share one line, which lists their prefixes and first parts: a second line
+/// means that a word was added without a look at the older ones.
+#[test]
+fn a_base_stands_once_under_its_type() {
+    assert_eq!(base_of("(вы|(по)?на)?дёргива"), "дёргива");
+    assert_eq!(base_of("(мино|пуле)мётик"), "мётик");
+    assert_eq!(base_of("темнё(хо|ше)н"), "темнё(хо|ше)н");
+
+    let mut repeated = Vec::new();
+    for rule in RULES {
+        let mut known = BTreeSet::new();
+        for line in rule.contents.lines().filter(|line| !line.starts_with('#')) {
+            // A line without a type is a whole word or an irregular pattern, not a base.
+            let entry = line.split(" #").next().unwrap_or_default().trim_end();
+            let Some((stem, type_and_note)) = entry.split_once('\t') else { continue };
+            if !known.insert((base_of(stem), type_and_note)) {
+                repeated.push(format!("{}: {stem} {type_and_note}", rule.file));
+            }
+        }
+    }
+    assert!(repeated.is_empty(), "add the prefixes to the older line with this base:\n{}", repeated.join("\n"));
+}
+
+/// A stem stops where its ending begins: `блёстк` with a type that adds «ка» compiles, but it matches «блёсткка» and no
+/// word at all, which nothing else would report.
+#[test]
+fn a_stem_stops_where_its_ending_begins() {
+    assert!(repeats_its_ending("блёстк", "ка"));
+    assert!(repeats_its_ending("речён", "ённый"));
+    assert!(!repeats_its_ending("дёрган", "ный"));
+    assert!(!repeats_its_ending("строени", "и"));
+
+    let mut endings = BTreeMap::new();
+    for line in MORPHOLOGY.lines().skip(1).filter(|line| !line.is_empty() && !line.starts_with('#')) {
+        let fields: Vec<&str> = line.split('\t').collect();
+        endings.insert(fields[0], forms(fields[1]));
+    }
+
+    let mut overlong = Vec::new();
+    for rule in RULES {
+        for line in rule.contents.lines().filter(|line| !line.starts_with('#')) {
+            let entry = line.split(" #").next().unwrap_or_default().trim_end();
+            let mut fields = entry.split('\t');
+            let (Some(stem), Some(code)) = (fields.next(), fields.next()) else { continue };
+            let Some(endings) = endings.get(code) else { continue };
+            // The forms of an open pattern such as «см[её]танн?[а-яё]*» cannot be listed.
+            if stem.contains(['*', '+']) {
+                continue;
+            }
+            // A dot in a stem stands for a second, certain ё.
+            let stem_forms = forms(&stem.replace('.', "ё"));
+            if stem_forms.iter().any(|stem| endings.iter().any(|ending| repeats_its_ending(stem, ending))) {
+                overlong.push(format!("{}: {stem} {code}", rule.file));
+            }
+        }
+    }
+    assert!(overlong.is_empty(), "cut the letters that the type adds from these stems:\n{}", overlong.join("\n"));
+}
+
+/// Whether a stem ends with the first letters of its ending. Where the two meet, Russian has a double letter in three
+/// cases only: «нн» after a vowel («дёрган-ный»), and «ее» and «ии» after a consonant («коле-е», «строени-и»).
+fn repeats_its_ending(stem: &str, ending: &str) -> bool {
+    let mut letters = stem.chars().rev();
+    let (Some(last), Some(next)) = (letters.next(), ending.chars().next()) else { return false };
+    if last != next {
+        // The suffix of participles twice: «речён-ённый».
+        return stem.ends_with("ён") && ending.starts_with("ён");
+    }
+    let after_vowel = letters.next().is_some_and(|letter| "аеёиоуыэюя".contains(letter));
+    match last {
+        'н' => !after_vowel,
+        'е' | 'и' => after_vowel,
+        _ => true,
+    }
+}
+
+/// The part of a stem that follows its first group of alternatives; a stem without such a group is its own base.
+fn base_of(stem: &str) -> &str {
+    if !stem.starts_with('(') {
+        return stem;
+    }
+    let mut depth = 0;
+    for (position, sign) in stem.char_indices() {
+        match sign {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 {
+            let rest = &stem[position + 1..];
+            return rest.strip_prefix('?').unwrap_or(rest);
+        }
+    }
+    stem
 }
 
 #[test]

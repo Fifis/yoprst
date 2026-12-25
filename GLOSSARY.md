@@ -13,6 +13,10 @@ obligatory and an ambiguous entry alike is ambiguous.
 begins with «не+» gives the endings that the stems of that code also take with «не» in front («непрощённый»). The last
 column of the table is the number of forms: the different strings that the regex matches, the empty one included.
 
+**Base** — what a stem repeats after its first group of prefixes or first parts of compounds: «лёт» in
+`(само|верто)лёт`; a stem without such a group is its own base. A base stands in one line only under each declension
+code.
+
 **Rule book** — the parsed and compiled form of all rule groups (`RuleBook`), built once at page load.
 
 **Target group** — a numbered named group `(?P<yoN>[её])` made from each ё (and each manual `[её]`) of an entry.
